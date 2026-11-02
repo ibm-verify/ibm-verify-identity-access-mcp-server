@@ -90,6 +90,14 @@ CLI flags take precedence over environment variables. When a host is configured 
 
 > **Security note:** Prefer `IVIA_PASSWORD` over `--ivia-password` in production environments to avoid exposing the password in the process list.
 
+#### TLS certificate verification
+
+The server verifies the appliance's TLS certificate by default. An appliance uses a self-signed certificate after install, so requests fail with a certificate error until the certificate is trusted. To trust it, add the certificate to the trust store used by the Python `requests` library (the system trust store on some distributions), or set `REQUESTS_CA_BUNDLE` to a PEM file containing it. To connect without verifying the certificate, for example to a test appliance, pass `--insecure-skip-tls-verify`.
+
+> **Security note:** Skipping verification leaves the connection open to man-in-the-middle attacks. Use `--insecure-skip-tls-verify` only in test environments.
+
+> **Note:** TLS verification is controlled by the underlying `pyivia` module, which uses the `PYIVIA_VERIFY_TLS_LMI` environment variable. See the `pyivia` documentation for more details.
+
 #### Example commands
 
 ```bash
@@ -253,7 +261,7 @@ ibm-verify-identity-access-mcp-server/
 
 - Credentials are supplied per call or, in bound-appliance mode, via CLI flags or environment variables; they are never hardcoded, stored, or logged
 - MCP elicitation confirmation is required before any state-modifying operation executes; use `--skip-confirmation` only in trusted, automated environments
-- All LMI communication uses HTTPS. By default, `pyivia` does **not** verify the appliance's TLS certificate; set `PYIVIA_VERIFY_TLS_LMI=true` in the server's environment to enable verification
+- All LMI communication uses HTTPS and the appliance's TLS certificate is verified by default. See [TLS certificate verification](#tls-certificate-verification)
 - Consider network security when exposing LMI endpoints via HTTP transport
 - The server starts in **read-only mode** by default; pass `--enable-environment-modifications` only in environments where write access is intentional
 - Local filesystem operations are disabled by default; pass `--enable-local-file-operations` only when the working directory is an appropriate write target. All writes are constrained to the server's working directory — path traversal is blocked at the operation level.

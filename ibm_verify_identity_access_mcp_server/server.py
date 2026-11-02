@@ -5,7 +5,6 @@ IBM Verify Identity Access MCP Server
 
 import argparse
 import os
-from pathlib import Path
 
 from fastmcp import FastMCP
 
@@ -69,7 +68,24 @@ def main() -> None:
              "Prefer the IVIA_PASSWORD environment variable over this flag in production "
              "to avoid exposing the password in the process list.",
     )
+    parser.add_argument(
+        "--insecure-skip-tls-verify",
+        action="store_true",
+        default=False,
+        help=(
+            "Do not verify the appliance's TLS certificate (e.g. for the self-signed certificate "
+            "created during install). Overrides PYIVIA_VERIFY_TLS_LMI. When omitted, "
+            "PYIVIA_VERIFY_TLS_LMI is used if set; otherwise verification is enabled."
+        ),
+    )
     args = parser.parse_args()
+
+    # Resolve TLS verification for pyivia, which reads PYIVIA_VERIFY_TLS_LMI when each
+    # client is created. Precedence: CLI flag > existing env var > secure default (verify).
+    if args.insecure_skip_tls_verify:
+        os.environ["PYIVIA_VERIFY_TLS_LMI"] = "false"
+    else:
+        os.environ.setdefault("PYIVIA_VERIFY_TLS_LMI", "true")
 
     # Propagate flags via the shared config module.
     # Both discovery and execute read from it at call time, so a single
