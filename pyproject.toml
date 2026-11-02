@@ -24,7 +24,7 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["ibm_verify_identity_access_mcp_server"]
 
-[dependency-groups]
+[project.optional-dependencies]
 dev = [
     "pytest>=8.3.0",
     "pytest-asyncio>=1.3.0",

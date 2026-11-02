@@ -2,9 +2,8 @@
 """
 Development shim — delegates to the installable package entry point.
 
-Use this file with ``uv run server.py`` during development.
-When the package is installed (pip install), use the ``ibm-verify-identity-access-mcp-server`` console
-script or ``python -m ibm_verify_identity_access_mcp_server`` instead.
+Prefer ``python -m ibm_verify_identity_access_mcp_server`` or the installed console scripts
+(``ivia-mcp`` / ``ibm-verify-identity-access-mcp-server``) after running ``pip install -e .``.
 """
 
 from ibm_verify_identity_access_mcp_server.server import main

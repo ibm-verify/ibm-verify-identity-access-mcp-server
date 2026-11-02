@@ -25,7 +25,6 @@ The server enables AI assistants and other MCP clients to perform administrative
 ### Prerequisites
 
 - Python >= 3.12
-- [UV](https://docs.astral.sh/uv/) package manager
 
 ### Setup
 
@@ -35,9 +34,9 @@ git clone git@github.com:ibm-verify/ibm-verify-identity-access-mcp-server.git
 cd ibm-verify-identity-access-mcp-server
 ```
 
-2. Install dependencies:
+2. Install the package:
 ```bash
-uv sync
+pip install -e .
 ```
 
 ## Usage
@@ -95,21 +94,21 @@ CLI flags take precedence over environment variables. When a host is configured 
 
 ```bash
 # stdio, read-only (default)
-uv run server.py
+python -m ibm_verify_identity_access_mcp_server
 
 # stdio, state-modifying operations enabled, confirmation prompts skipped
-uv run server.py --enable-environment-modifications --skip-confirmation
+python -m ibm_verify_identity_access_mcp_server --enable-environment-modifications --skip-confirmation
 
 # stdio, bound via environment variables (preferred in containers / CI)
 export IVIA_HOST=10.0.0.100
 export IVIA_PASSWORD=s3cret
-uv run server.py
+python -m ibm_verify_identity_access_mcp_server
 
 # HTTP transport
-uv run server.py --bind-address 127.0.0.1 --bind-port 9000
+python -m ibm_verify_identity_access_mcp_server --bind-address 127.0.0.1 --bind-port 9000
 
 # Local file operations enabled (e.g. to download appliance files)
-uv run server.py --enable-local-file-operations
+python -m ibm_verify_identity_access_mcp_server --enable-local-file-operations
 ```
 
 #### HTTPS
@@ -117,7 +116,7 @@ uv run server.py --enable-local-file-operations
 Pass `--ssl-certfile` and `--ssl-keyfile` (plus `--ssl-keyfile-password` if the key is encrypted) to enable TLS on the HTTP transport:
 
 ```bash
-uv run server.py --bind-address 127.0.0.1 --bind-port 9000 \
+python -m ibm_verify_identity_access_mcp_server --bind-address 127.0.0.1 --bind-port 9000 \
     --ssl-certfile /path/to/cert.pem --ssl-keyfile /path/to/key.pem
 ```
 
@@ -137,10 +136,9 @@ Add the server to your MCP client's configuration file. The examples below use t
 {
   "mcpServers": {
     "ibm-via-mcp": {
-      "command": "/usr/bin/uv",
+      "command": "/usr/bin/python3",
       "args": [
-        "--directory", "/path/to/ibm-verify-identity-access-mcp-server",
-        "run", "server.py",
+        "-m", "ibm_verify_identity_access_mcp_server",
         "--enable-local-file-operations",
         "--enable-environment-modifications",
         "--skip-confirmation"
@@ -158,7 +156,7 @@ Add the server to your MCP client's configuration file. The examples below use t
 **HTTPS** — start the server with TLS, using the same options and environment variables:
 ```bash
 IVIA_HOST=10.0.0.100 IVIA_USERNAME=admin IVIA_PASSWORD=s3cret \
-uv run server.py --bind-address 127.0.0.1 --bind-port 9000 \
+python -m ibm_verify_identity_access_mcp_server --bind-address 127.0.0.1 --bind-port 9000 \
     --ssl-certfile /path/to/cert.pem --ssl-keyfile /path/to/key.pem \
     --enable-environment-modifications --skip-confirmation
 ```
@@ -242,13 +240,13 @@ ibm-verify-identity-access-mcp-server/
 
 - **fastmcp** >= 3.4.11: Framework for building MCP servers in Python
 - **pyivia** >= 0.2.56: Python library for IVIA appliance management
-- **pytest**, **pytest-asyncio**, **ruff**, **mypy** (development): see `pyproject.toml`. Run the tests with `uv run pytest`.
+- **pytest**, **pytest-asyncio**, **ruff**, **mypy** (development): see `pyproject.toml`. Install with `pip install -e ".[dev]"` and run the tests with `pytest`.
 
 ### Adding New Operations
 
 1. Add a wrapper function and `Operation(...)` descriptor to the appropriate file in `ibm_verify_identity_access_mcp_server/tools/registry/`.
 2. Reuse shared parameter definitions from `tools/registry/_models.py` where applicable. `_AUTH_PARAMS` is immutable; copy it with `list(_AUTH_PARAMS)` before appending operation-specific parameters.
-3. Update the expected operation count in `tests/test_registry.py` and run `uv run pytest`.
+3. Update the expected operation count in `tests/test_registry.py` and run `pytest`.
 4. No changes to `server.py` or MCP tool definitions are needed — the MCP tool count stays permanently at 4.
 
 ## Security Considerations
