@@ -8,5 +8,8 @@ __pycache__/
 *.py[cod]
 *.pyo
 
+# Runtime files
+certs/
+
 # Development files
 AGENTS.md
