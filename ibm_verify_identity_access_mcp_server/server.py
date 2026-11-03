@@ -9,9 +9,12 @@ import os
 from fastmcp import FastMCP
 
 from ibm_verify_identity_access_mcp_server.tools import config as _config
+from ibm_verify_identity_access_mcp_server.tools import discovery, execute
 
 # Initialize FastMCP server and mount discovery & execute tools
 mcp = FastMCP("ibm-verify-identity-access-mcp-server")
+mcp.mount(discovery.mcp)
+mcp.mount(execute.mcp)
 
 
 def main() -> None:
@@ -100,6 +103,11 @@ def main() -> None:
     ivia_password = args.ivia_password or os.environ.get("IVIA_PASSWORD", "")
     if ivia_host:
         _config.set_bound_appliance(ivia_host, ivia_username, ivia_password)
+
+    # Update the ivia_execute docstring to reflect the active credential mode
+    # so LLM tool inspection gives accurate guidance.
+    if _config.is_bound_mode():
+        execute.set_bound_mode_docstring()
 
     if args.bind_address:
         uvicorn_config: dict[str, str] = {}

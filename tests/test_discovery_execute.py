@@ -1,0 +1,172 @@
+"""Unit tests for the discovery and execute MCP tools."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from fastmcp import Context
+
+from ibm_verify_identity_access_mcp_server.tools import config as _config
+from ibm_verify_identity_access_mcp_server.tools.discovery import (
+    ivia_discover,
+    ivia_get_operation_details,
+    ivia_list_categories,
+)
+from ibm_verify_identity_access_mcp_server.tools.execute import ivia_execute
+
+
+@pytest.fixture(autouse=True)
+def reset_config() -> None:
+    """Reset configuration before each test."""
+    _config.set_modifications_enabled(False)
+    _config.set_skip_confirmation(False)
+    _config.set_local_file_ops_enabled(False)
+    _config.set_bound_appliance("", "", "")
+
+
+def test_discover_basic() -> None:
+    """Test searching operations by keyword."""
+    result = ivia_discover("mapping rule")
+    assert "list_mapping_rules" in result
+    assert "get_mapping_rule" in result
+
+
+def test_discover_category_filter() -> None:
+    """Test filtering operations by category."""
+    result = ivia_discover("status", category="System / Status")
+    assert "lmi_status" in result
+    assert "runtime_status" in result
+
+
+def test_discover_read_only_hiding() -> None:
+    """Test that state-modifying operations are hidden when modifications are disabled."""
+    _config.set_modifications_enabled(False)
+    result = ivia_discover("deploy")
+    assert "deploy_pending_changes" not in result
+
+    _config.set_modifications_enabled(True)
+    result = ivia_discover("deploy")
+    assert "deploy_pending_changes" in result
+
+
+def test_list_categories_tool() -> None:
+    """Test category listing output."""
+    cats = ivia_list_categories()
+    assert "System" in cats
+    assert "AAC" in cats
+    assert "Status" in cats
+    assert "Mapping Rules" in cats
+
+
+def test_get_operation_details_success() -> None:
+    """Test fetching details for a registered operation."""
+    details = ivia_get_operation_details("get_mapping_rule")
+    assert "Operation: get_mapping_rule" in details
+    assert "Category:  AAC / Mapping Rules" in details
+    assert "[read-only]" in details
+    assert "rule_id" in details
+
+
+def test_get_operation_details_not_found() -> None:
+    """Test fetching details for an unknown operation."""
+    details = ivia_get_operation_details("unknown_op")
+    assert "Error:" in details
+    assert "not found" in details
+
+
+@pytest.mark.asyncio
+async def test_execute_unknown_operation() -> None:
+    """Test executing an operation not present in the registry."""
+    ctx = MagicMock(spec=Context)
+    res = await ivia_execute(ctx, "non_existent_op", host="10.0.0.1", password="secret")
+    assert res.startswith("Error: Operation \"non_existent_op\" not found in registry.")
+
+
+@pytest.mark.asyncio
+async def test_execute_read_only_guard() -> None:
+    """Test that state-modifying operations are rejected in read-only mode."""
+    _config.set_modifications_enabled(False)
+    ctx = MagicMock(spec=Context)
+    res = await ivia_execute(
+        ctx,
+        "delete_mapping_rule",
+        host="10.0.0.1",
+        password="secret",
+        params={"rule_id": "1"},
+    )
+    assert "modifies appliance state and the server is running in read-only mode" in res
+
+
+@pytest.mark.asyncio
+async def test_execute_missing_required_params() -> None:
+    """Test missing required parameter error."""
+    _config.set_modifications_enabled(True)
+    ctx = MagicMock(spec=Context)
+    res = await ivia_execute(ctx, "get_mapping_rule", host="10.0.0.1", password="secret")
+    assert "Missing required parameter(s)" in res
+    assert "rule_id" in res
+
+
+@pytest.mark.asyncio
+async def test_execute_success_flow() -> None:
+    """Test successful operation execution with mocked pyivia."""
+    _config.set_modifications_enabled(False)
+    ctx = MagicMock(spec=Context)
+
+    mock_resp = MagicMock()
+    mock_resp.success = True
+    mock_resp.status_code = 200
+    mock_resp.json = {"id": "1", "name": "test_rule", "content": "..."}
+    mock_resp.data = "{}"
+
+    mock_factory = MagicMock()
+    mock_factory.get_access_control().mapping_rules.get_rule.return_value = mock_resp
+
+    with patch("pyivia.Factory", return_value=mock_factory):
+        res = await ivia_execute(
+            ctx,
+            "get_mapping_rule",
+            host="10.0.0.1",
+            password="secret",
+            params={"rule_id": "1"},
+        )
+        assert res.startswith("Success: ")
+        assert "test_rule" in res
+
+
+@pytest.mark.asyncio
+async def test_execute_confirmation_cancelled() -> None:
+    """Test state-modifying operation cancellation when user declines prompt."""
+    _config.set_modifications_enabled(True)
+    _config.set_skip_confirmation(False)
+
+    ctx = MagicMock(spec=Context)
+    with patch(
+        "ibm_verify_identity_access_mcp_server.tools.execute.elicit_confirmation",
+        new=AsyncMock(return_value=False),
+    ):
+        res = await ivia_execute(
+            ctx,
+            "delete_mapping_rule",
+            host="10.0.0.1",
+            password="secret",
+            params={"rule_id": "1"},
+        )
+        assert res == "Operation cancelled by user."
+
+
+@pytest.mark.asyncio
+async def test_execute_bound_mode() -> None:
+    """Test execution in bound-appliance mode."""
+    _config.set_bound_appliance("ivia.local", "admin", "adminpass")
+
+    ctx = MagicMock(spec=Context)
+    # Passing host when bound should return an error directing to omit credentials
+    res = await ivia_execute(
+        ctx,
+        "get_mapping_rule",
+        host="manual-host.local",
+        params={"rule_id": "1"},
+    )
+    assert "was ignored: this MCP server is pre-configured" in res
