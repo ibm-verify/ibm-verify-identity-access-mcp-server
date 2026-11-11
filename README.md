@@ -107,10 +107,11 @@ python -m ibm_verify_identity_access_mcp_server
 # stdio, state-modifying operations enabled, confirmation prompts skipped
 python -m ibm_verify_identity_access_mcp_server --enable-environment-modifications --skip-confirmation
 
-# stdio, bound via environment variables (preferred in containers / CI)
+# stdio, bound via environment variables (preferred in containers / CI),
+# skipping TLS verification of the appliance's self-signed certificate (test environments only)
 export IVIA_HOST=10.0.0.100
 export IVIA_PASSWORD=s3cret
-python -m ibm_verify_identity_access_mcp_server
+python -m ibm_verify_identity_access_mcp_server --insecure-skip-tls-verify
 
 # HTTP transport
 python -m ibm_verify_identity_access_mcp_server --bind-address 127.0.0.1 --bind-port 9000
@@ -139,17 +140,19 @@ python -m ibm_verify_identity_access_mcp_server --bind-address 127.0.0.1 --bind-
 
 Add the server to your MCP client's configuration file. The examples below use the Bob IDE (`~/.bob/settings/mcp.json`); the same general JSON structure applies to other MCP-compatible clients.
 
-**stdio** — the client launches the server. This example binds the server to one appliance using environment variables for credentials (preferred; avoids exposing the password in the process list) and enables local file operations and state-modifying operations without confirmation prompts. Remove the flags or `env` entries you don't need.
+**stdio** — the client launches the server. This is the default full configuration example: it binds the server to one appliance using environment variables for credentials (preferred; avoids exposing the password in the process list), skips TLS certificate verification (for a test appliance with a self-signed certificate), and enables state-modifying operations without confirmation prompts and local file operations. Remove the flags or `env` entries you don't need, and set `cwd` to your clone of the repository.
 ```json
 {
   "mcpServers": {
     "ibm-via-mcp": {
       "command": "/usr/bin/python3",
+      "cwd": "/path/to/ibm-verify-identity-access-mcp-server",
       "args": [
         "-m", "ibm_verify_identity_access_mcp_server",
-        "--enable-local-file-operations",
+        "--insecure-skip-tls-verify",
         "--enable-environment-modifications",
-        "--skip-confirmation"
+        "--skip-confirmation",
+        "--enable-local-file-operations"
       ],
       "env": {
         "IVIA_HOST": "10.0.0.100",
@@ -166,7 +169,8 @@ Add the server to your MCP client's configuration file. The examples below use t
 IVIA_HOST=10.0.0.100 IVIA_USERNAME=admin IVIA_PASSWORD=s3cret \
 python -m ibm_verify_identity_access_mcp_server --bind-address 127.0.0.1 --bind-port 9000 \
     --ssl-certfile /path/to/cert.pem --ssl-keyfile /path/to/key.pem \
-    --enable-environment-modifications --skip-confirmation
+    --insecure-skip-tls-verify --enable-environment-modifications \
+    --skip-confirmation --enable-local-file-operations
 ```
 Then point the client at it:
 ```json
