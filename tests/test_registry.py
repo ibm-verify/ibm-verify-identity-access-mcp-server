@@ -10,7 +10,7 @@ from ibm_verify_identity_access_mcp_server.tools.registry import (
 from ibm_verify_identity_access_mcp_server.tools.registry._models import Operation, OperationParam
 
 EXPECTED_OPERATION_NAMES = {
-    # System (7)
+    # System status and pending changes (7)
     "lmi_status",
     "runtime_status",
     "ivia_version",
@@ -23,6 +23,33 @@ EXPECTED_OPERATION_NAMES = {
     "get_mapping_rule",
     "update_mapping_rule",
     "delete_mapping_rule",
+    # Web runtime (4)
+    "web_runtime_status",
+    "configure_web_runtime",
+    "unconfigure_web_runtime",
+    "get_runtime_configuration_file_entry",
+    # Web instances (4)
+    "list_instances",
+    "restart_instance",
+    "create_instance",
+    "delete_instance",
+    # System certificates and file downloads (6)
+    "list_ssl_databases",
+    "get_ssl_database",
+    "get_ssl_personal_cert",
+    "list_ssl_personal_certs",
+    "import_ssl_personal_cert",
+    "get_file_downloads_directory",
+    "download_file",
+    # Logging & diagnostics (7)
+    "get_application_log",
+    "clear_application_log",
+    "delete_application_log",
+    "set_runtime_tracing",
+    "list_runtime_tracing_specs",
+    "list_remote_syslog",
+    "add_remote_syslog_server",
+    "update_remote_syslog_policy",
 }
 
 
@@ -62,11 +89,16 @@ def test_list_categories() -> None:
     assert "System / Status" in all_cats
     assert "System / Pending Changes" in all_cats
     assert "AAC / Mapping Rules" in all_cats
+    assert "WebSEAL / Reverse Proxy" in all_cats
+    assert "System / SSL & Certificates" in all_cats
+    assert "System / Configuration" in all_cats
+    assert "Logging & Diagnostics" in all_cats
 
     ro_cats = list_categories(read_only_only=True)
     assert "System / Status" in ro_cats
     assert "System / Pending Changes" in ro_cats
     assert "AAC / Mapping Rules" in ro_cats
+    assert "WebSEAL / Reverse Proxy" in ro_cats
 
 
 def test_operation_safety_classifications() -> None:
@@ -79,12 +111,35 @@ def test_operation_safety_classifications() -> None:
         "get_pending_changes",
         "list_mapping_rules",
         "get_mapping_rule",
+        "web_runtime_status",
+        "get_runtime_configuration_file_entry",
+        "list_instances",
+        "list_ssl_databases",
+        "get_ssl_database",
+        "get_ssl_personal_cert",
+        "list_ssl_personal_certs",
+        "get_file_downloads_directory",
+        "download_file",
+        "get_application_log",
+        "list_runtime_tracing_specs",
+        "list_remote_syslog",
     }
     state_modifying_ops = {
         "deploy_pending_changes",
         "revert_pending_changes",
         "update_mapping_rule",
         "delete_mapping_rule",
+        "configure_web_runtime",
+        "unconfigure_web_runtime",
+        "restart_instance",
+        "create_instance",
+        "delete_instance",
+        "import_ssl_personal_cert",
+        "clear_application_log",
+        "delete_application_log",
+        "set_runtime_tracing",
+        "add_remote_syslog_server",
+        "update_remote_syslog_policy",
     }
 
     for name in read_only_ops:
@@ -97,3 +152,10 @@ def test_operation_safety_classifications() -> None:
         assert isinstance(op, Operation)
         assert op.read_only is False
         assert op.confirmation_message is not None
+
+
+def test_local_file_operations_are_gated() -> None:
+    """Operations that touch the local filesystem must require the local-file flag."""
+    gated = {"download_file", "import_ssl_personal_cert"}
+    for op in OPERATIONS:
+        assert op.requires_local_file_ops is (op.name in gated), op.name

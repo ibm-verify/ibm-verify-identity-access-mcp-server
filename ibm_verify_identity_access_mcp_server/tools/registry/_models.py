@@ -2,9 +2,9 @@
 Dataclass models for the IVIA operation registry.
 
 Separated from ``__init__.py`` to avoid circular imports: domain sub-modules
-(``system``, ``aac``) import ``Operation`` and ``OperationParam`` from here,
-while ``__init__.py`` imports those domain modules. Both files can import from
-``_models`` safely.
+(``system``, ``web``, ``aac``, ``logging``) import ``Operation`` and 
+``OperationParam`` from here, while ``__init__.py`` imports those 
+domain modules. Both files can import from ``_models`` safely.
 """
 
 from __future__ import annotations
@@ -32,8 +32,16 @@ class FactoryProtocol(Protocol):
         """Return the system-settings manager."""
         ...
 
+    def get_web_settings(self) -> Any:
+        """Return the web (WebSEAL / reverse-proxy) settings manager."""
+        ...
+
     def get_access_control(self) -> Any:
         """Return the access-control (AAC) manager."""
+        ...
+
+    def get_analysis_diagnostics(self) -> Any:
+        """Return the analysis / diagnostics manager."""
         ...
 
     def get_version(self) -> Any:
@@ -90,15 +98,16 @@ class Operation:
 
     name: str  # Stable snake_case identifier, e.g. "lmi_status"
     description: str  # One-sentence summary used for search ranking
-    category: str  # Domain grouping, e.g. "System / Status"
-    tags: list[str]  # Search keywords, e.g. ["lmi", "status"]
+    category: str  # Domain grouping, e.g. "WebSEAL / Reverse Proxy"
+    tags: list[str]  # Search keywords, e.g. ["webseal", "instance", "reverse-proxy"]
     read_only: bool  # True → safe without --enable-environment-modifications
     parameters: list[OperationParam] = field(default_factory=list)
     pyivia_call: Callable[..., Any] | None = field(default=None, repr=False)
     # Optional structured confirmation message template; if None the execute
     # tool constructs a generic one.
     confirmation_message: str | None = None
-    # True for operations that do not require a live appliance connection.
+    # True for operations that do not require a live appliance connection
+    # (e.g. list_runtime_tracing_specs which returns static built-in data).
     # When True, ivia_execute passes factory=None instead of constructing one.
     static: bool = False
     # True when the operation stages a change that requires a subsequent
@@ -167,6 +176,27 @@ _FILTER_PARAM = OperationParam(
     default=None,
     description="Optional attribute filter expression (e.g. \"name startswith 'test'\")",
 )
+_SORT_BY_PARAM = OperationParam(
+    name="sort_by",
+    type="str | None",
+    required=False,
+    default=None,
+    description='Optional attribute name to sort results by (e.g. "name")',
+)
+_COUNT_PARAM = OperationParam(
+    name="count",
+    type="str | None",
+    required=False,
+    default=None,
+    description="Optional maximum number of results to return",
+)
+_START_PARAM = OperationParam(
+    name="start",
+    type="str | None",
+    required=False,
+    default=None,
+    description="Optional pagination offset (0-based index of first result)",
+)
 _RULE_ID_PARAM = OperationParam(
     name="rule_id",
     type="str",
@@ -174,3 +204,4 @@ _RULE_ID_PARAM = OperationParam(
     default=None,
     description="ID of the mapping rule",
 )
+_SORT_AND_FILTER_PARAMS: list[OperationParam] = [_SORT_BY_PARAM, _FILTER_PARAM]
