@@ -4,19 +4,20 @@ Shared server configuration for the IVIA MCP tools.
 Holds the ``_modifications_enabled`` flag that controls whether
 state-modifying operations are permitted, the ``_skip_confirmation`` flag
 that bypasses MCP elicitation for state-modifying operations, the
-``_local_file_ops_enabled`` flag that controls whether operations requiring
-local filesystem access are permitted, and the optional bound-appliance
+``_local_file_dir`` setting (the sole directory local file operations may read
+from or write to; ``None`` disables them), and the optional bound-appliance
 credentials that allow the server to be pre-bound to a specific IVIA
 appliance at startup.
 
 Both ``discovery.py`` and ``execute.py`` import from here so ``server.py``
 only needs to call the setters once at startup.
 """
+
 from __future__ import annotations
 
 _modifications_enabled: bool = False
 _skip_confirmation: bool = False
-_local_file_ops_enabled: bool = False
+_local_file_dir: str | None = None
 
 _bound_host: str = ""
 _bound_username: str = ""
@@ -107,25 +108,34 @@ def is_bound_mode() -> bool:
     return bool(_bound_host)
 
 
-def set_local_file_ops_enabled(enabled: bool) -> None:
-    """Set whether operations that require local filesystem access are permitted.
+def set_local_file_dir(path: str | None) -> None:
+    """Set the directory that local file operations may read from and write to.
 
-    When ``True``, operations such as downloading a file from the appliance to
-    the local filesystem are allowed.  File access is always restricted to the
-    server's working directory to prevent path traversal.
+    When a directory is set, operations such as downloading a file from the
+    appliance to the local filesystem are allowed. All local file access is
+    restricted to this directory.
 
     Args:
-        enabled: ``True`` to allow local file operations; ``False`` (default)
-            to block them.
+        path: The already-resolved (real) absolute path of the directory, or
+            ``None`` (default) to disable local file operations.
     """
-    global _local_file_ops_enabled
-    _local_file_ops_enabled = enabled
+    global _local_file_dir
+    _local_file_dir = path
+
+
+def get_local_file_dir() -> str | None:
+    """Return the configured local file directory.
+
+    Returns:
+        The directory path, or ``None`` when local file operations are disabled.
+    """
+    return _local_file_dir
 
 
 def is_local_file_ops_enabled() -> bool:
-    """Return the current value of the local-file-operations-enabled flag.
+    """Return whether local filesystem operations are permitted.
 
     Returns:
-        ``True`` if local filesystem operations are permitted.
+        ``True`` if a local file directory has been configured.
     """
-    return _local_file_ops_enabled
+    return _local_file_dir is not None

@@ -152,13 +152,13 @@ async def ivia_execute(
         )
 
     # 2b. Local-file-operations gate — block filesystem operations unless the
-    #     server was started with --enable-local-file-operations.
+    #     server was started with --enable-local-file-operations <directory>.
     if op.requires_local_file_ops and not _config.is_local_file_ops_enabled():
         return build_response(
             f'Operation "{operation_name}" requires local filesystem access and the server '
             "is running without local file operations enabled. "
-            "Restart the server with --enable-local-file-operations to allow "
-            "operations that read from or write to the local filesystem.",
+            "Restart the server with --enable-local-file-operations <directory> to allow "
+            "operations that read from or write to that directory on the local filesystem.",
             success=False,
         )
 
@@ -244,6 +244,13 @@ async def ivia_execute(
                 f"Operation failed: status_code={resp.status_code}, data={resp.data}",
                 success=False,
             )
+
+    except ValueError as e:
+        # Wrappers raise ValueError for rejected input (e.g. an unsafe path). That is an
+        # expected outcome, so log it quietly; the traceback is available at DEBUG level.
+        logger.warning("Operation %s rejected: %s", operation_name, e)
+        logger.debug("Traceback for rejected operation %s", operation_name, exc_info=True)
+        return build_response(f"Operation failed: {e}", success=False)
 
     except Exception as e:
         logger.exception("Unexpected error in ivia_execute for operation %s", operation_name)

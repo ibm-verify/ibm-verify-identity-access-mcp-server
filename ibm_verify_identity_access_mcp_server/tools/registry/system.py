@@ -4,14 +4,21 @@ System operation descriptors.
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
+from ibm_verify_identity_access_mcp_server.tools import config as _config
 from ibm_verify_identity_access_mcp_server.tools.registry._models import (
     _AUTH_PARAMS,
     FactoryProtocol,
     Operation,
     OperationParam,
     _StaticResult,
+)
+from ibm_verify_identity_access_mcp_server.tools.utils import (
+    validate_local_path,
+    validate_remote_path,
+    write_local_file,
 )
 
 __all__ = ["OPERATIONS"]
@@ -100,6 +107,14 @@ def _list_ssl_personal_certs(factory: FactoryProtocol, kdb_id: str = "", **_kwar
     return factory.get_system_settings().ssl_certificates.get_personal(kdb_id)
 
 
+def _local_file_dir() -> str:
+    """Return the configured local file directory or raise ``ValueError`` if unset."""
+    base_dir = _config.get_local_file_dir()
+    if base_dir is None:
+        raise ValueError("Local file operations are not enabled.")
+    return base_dir
+
+
 def _import_ssl_personal_cert(
     factory: FactoryProtocol,
     kdb_id: str = "",
@@ -110,22 +125,10 @@ def _import_ssl_personal_cert(
 ) -> Any:
     """Import a personal certificate (PKCS#12) from a local file into an SSL keystore.
 
-    ``local_path`` is validated to reside within the server's working directory
-    before any I/O is performed.
+    ``local_path`` is validated to be an existing file inside the configured local
+    file directory before it is handed to pyivia.
     """
-    import os
-    from pathlib import Path
-
-    cwd = Path(os.getcwd()).resolve()
-    src = (cwd / local_path).resolve()
-
-    if not str(src).startswith(str(cwd) + os.sep) and src != cwd:
-        raise ValueError(
-            f"Refusing to read: local_path '{local_path}' would escape the server's "
-            "working directory. Only paths within the current working directory are allowed."
-        )
-    if not src.is_file():
-        raise ValueError(f"local_path '{local_path}' does not point to an existing file.")
+    src = validate_local_path(local_path, _local_file_dir(), must_exist=True)
 
     return factory.get_system_settings().ssl_certificates.import_personal(
         kdb_id, str(src), password=pkcs12_password, label=label
@@ -149,51 +152,33 @@ def _download_file(
     local_path: str = "",
     **_kwargs: Any,
 ) -> Any:
-    """Download a file from the appliance to a local path.
+    # Validate both paths before contacting the appliance so nothing is fetched
+    # for an invalid destination.
+    remote = validate_remote_path(file_path)
+    base_dir = _local_file_dir()
+    dest = validate_local_path(local_path, base_dir)
 
-    Both ``file_path`` (the appliance-side path under ``/isam/downloads/``) and
-    ``local_path`` (the destination on the local filesystem) are validated
-    against path traversal before any I/O is performed.  All writes are
-    restricted to the server's current working directory.
-    """
-    import os
-    from pathlib import Path
-
-    # --- Sanitise the appliance-side path ----------------------------------------
-    # Strip any leading slashes so Path construction is relative, then resolve
-    # ``..`` components against a virtual root to detect traversal attempts.
-    clean_remote = file_path.lstrip("/")
-    if not clean_remote:
-        raise ValueError("file_path must not be empty.")
-    # Reject any component that navigates upward.
-    if ".." in Path(clean_remote).parts:
-        raise ValueError(
-            f"Refusing to download: file_path '{file_path}' contains path traversal sequences."
-        )
-
-    # --- Sanitise the local destination path -------------------------------------
-    cwd = Path(os.getcwd()).resolve()
-    dest = (cwd / local_path).resolve()
-    # Ensure the resolved destination is inside the working directory.
-    if not str(dest).startswith(str(cwd) + os.sep) and dest != cwd:
-        raise ValueError(
-            f"Refusing to write: local_path '{local_path}' would escape the server's "
-            "working directory. Only paths within the current working directory are allowed."
-        )
-
-    # --- Perform the download ----------------------------------------------------
-    resp = factory.get_system_settings().file_downloads.get(clean_remote)
+    resp = factory.get_system_settings().file_downloads.get(remote)
     if not resp.success:
         return resp
 
-    # Write the response body to the local destination.
-    dest.parent.mkdir(parents=True, exist_ok=True)
     data = resp.data
     if isinstance(data, str):
         data = data.encode()
-    dest.write_bytes(data)
+    elif isinstance(data, bytearray):
+        data = bytes(data)
+    elif not isinstance(data, bytes):
+        raise ValueError(
+            f"Unexpected response from the appliance: expected file content but received "
+            f"{type(data).__name__}."
+        )
 
-    return _StaticResult(f"File downloaded successfully to '{dest}'.")
+    write_local_file(dest, data, base_dir)
+
+    return _StaticResult(
+        f"File downloaded successfully to '{os.path.relpath(dest, base_dir)}' "
+        "in the local file directory."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -343,9 +328,9 @@ OPERATIONS: list[Operation] = [
         name="download_file",
         description=(
             "Download a file from the appliance's /isam/downloads/ tree to a local path on the "
-            "MCP server host. Requires --enable-local-file-operations. "
-            "local_path must be a relative path; absolute paths and path traversal sequences "
-            "are rejected to prevent writes outside the server's working directory."
+            "MCP server host. Requires --enable-local-file-operations <directory>. "
+            "local_path must be a relative path inside that directory; absolute paths and path "
+            "traversal sequences are rejected. Any existing file at local_path is overwritten."
         ),
         category="System / Configuration",
         tags=["file", "download", "local", "isam", "system"],
@@ -358,9 +343,11 @@ OPERATIONS: list[Operation] = [
                 required=True,
                 default=None,
                 description=(
-                    "Path to the file on the appliance under /isam/downloads/ "
+                    "Path to a file on the appliance under /isam/downloads/ "
                     '(e.g. "snapshots/mybackup.snapshot" or "ssl/server.crt"). '
-                    "Must not contain path traversal sequences (..)."
+                    "Must not end with a slash (use get_file_downloads_directory to list "
+                    "directories) and must not contain '..', percent-encoded sequences, "
+                    "'?' or '#'."
                 ),
             ),
             OperationParam(
@@ -371,7 +358,7 @@ OPERATIONS: list[Operation] = [
                 description=(
                     "Relative destination path on the MCP server host where the file will be saved "
                     '(e.g. "downloads/mybackup.snapshot"). '
-                    "Must be a relative path within the server's working directory. "
+                    "Must be a relative path within the configured local file directory. "
                     "Parent directories are created automatically if they do not exist."
                 ),
             ),
@@ -395,7 +382,8 @@ OPERATIONS: list[Operation] = [
         name="import_ssl_personal_cert",
         description=(
             "Import a personal certificate (PKCS#12 format, containing private key and certificate) "
-            "from a local file into an SSL keystore. Requires --enable-local-file-operations."
+            "from a local file into an SSL keystore. "
+            "Requires --enable-local-file-operations <directory>."
         ),
         category="System / SSL & Certificates",
         tags=["ssl", "certificate", "personal", "pkcs12", "import", "kdb", "system"],
@@ -410,7 +398,8 @@ OPERATIONS: list[Operation] = [
                 default=None,
                 description=(
                     "Relative path to the PKCS#12 certificate file on the MCP server host "
-                    '(e.g. "certs/server.p12"). Must be within the server\'s working directory.'
+                    '(e.g. "certs/server.p12"). Must be within the configured local file '
+                    "directory."
                 ),
             ),
             OperationParam(

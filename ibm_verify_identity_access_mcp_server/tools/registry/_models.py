@@ -114,8 +114,8 @@ class Operation:
     # deploy_pending_changes call before it takes effect on the appliance.
     pending_changes: bool = False
     # True when the operation reads from or writes to the local filesystem.
-    # Requires the server to be started with --enable-local-file-operations.
-    # File access is always restricted to the server's working directory.
+    # Requires the server to be started with --enable-local-file-operations <directory>.
+    # File access is always restricted to that directory.
     requires_local_file_ops: bool = False
 
 
