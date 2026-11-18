@@ -138,10 +138,6 @@ def write_local_file(dest: Path, data: bytes, base_dir: str) -> None:
     ``os.replace``, which replaces a symlink at ``dest`` rather than following it.
     No partial file is left behind on failure.
 
-    A short window remains between the final containment check and ``os.replace``
-    in which a local attacker with write access to ``base_dir`` could swap a directory
-    for a symlink; ``base_dir`` should not be writable by untrusted users.
-
     Args:
         dest: Resolved destination path.
         data: File content.

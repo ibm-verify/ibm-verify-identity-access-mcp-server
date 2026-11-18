@@ -66,15 +66,11 @@ In automated pipelines where interactive confirmation is not possible (CI/CD, sc
 
 By default the server blocks any operation that reads from or writes to the local filesystem. To enable operations such as `download_file` (which saves an appliance file to a local path) and `import_ssl_personal_cert` (which reads a PKCS#12 file), pass `--enable-local-file-operations <directory>` at startup.
 
-`<directory>` is the **only** directory files can be read from or written to. It must already exist and be readable and writable by the server process. The server's working directory has no special meaning. The server refuses to start if the directory is missing, is not a directory, or is a filesystem root, and prints a warning if it is writable by group or others.
+`<directory>` is the **only** directory files can be read from or written to. It must already exist and be readable and writable by the server process. The server refuses to start if the directory is missing, is not a directory, or is a filesystem root, and prints a warning if it is writable by group or others.
 
 Every `local_path` must be a **relative** path and is resolved against `<directory>`. A path is rejected before any I/O is performed if it is absolute, contains `..` sequences or control characters, or resolves outside `<directory>` (including through symlinks). Symlinks whose target stays inside `<directory>` are allowed. Downloads are written atomically with owner-only permissions (`0600`), and an existing file at the same path is overwritten.
 
 On the appliance side, `download_file` rejects `file_path` values that contain percent-encoded sequences, `..` segments, control characters, `?` or `#`, or that end with a slash (use `get_file_downloads_directory` to list directories).
-
-> **Breaking change:** `--enable-local-file-operations` previously took no argument and used the server's working directory. It now requires a directory argument; pass the directory explicitly (for example `--enable-local-file-operations "$PWD"` to keep the old behaviour).
-
-> **Security note:** Choose a directory owned by the server's user and not writable by untrusted users. A local attacker with write access to the directory could swap a path for a symlink between the server's validation and its use of the file; this risk cannot be fully removed.
 
 > **Docker:** Mount the host directory into the container and pass the container path, for example `-v /host/ivia-files:/data/ivia-files` with `--enable-local-file-operations /data/ivia-files`. The container user must be able to read and write the mount.
 
