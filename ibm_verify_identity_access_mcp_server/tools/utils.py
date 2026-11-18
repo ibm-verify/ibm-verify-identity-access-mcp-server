@@ -2,7 +2,174 @@
 Shared utility functions for ibm-verify-identity-access-mcp-server tool modules.
 """
 
+import os
+import tempfile
+from pathlib import Path
+from urllib.parse import unquote
+
 from fastmcp import Context
+
+_WINDOWS_RESERVED_NAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
+_REMOTE_FORBIDDEN_CHARS = frozenset("?#")
+
+
+def _has_control_chars(value: str) -> bool:
+    return any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
+
+
+def _is_within(base_dir: str, candidate: str) -> bool:
+    """Return True if ``candidate`` is ``base_dir`` or below it.
+
+    Uses ``normcase`` so the comparison is case-insensitive where the platform is,
+    and ``commonpath`` so a root ``base_dir`` and sibling prefixes are handled.
+    """
+    base = os.path.normcase(base_dir)
+    cand = os.path.normcase(candidate)
+    try:
+        return os.path.commonpath([base, cand]) == base
+    except ValueError:  # e.g. different drives on Windows
+        return False
+
+
+def validate_remote_path(file_path: str) -> str:
+    """Validate and normalise an appliance path under ``/isam/downloads/``.
+
+    The input is never URL-decoded. It is validated exactly as received, so decoding
+    cannot introduce new characters (``?``, ``#``, CR/LF or ``../``).
+
+    Args:
+        file_path: Caller-supplied path of a file on the appliance.
+
+    Returns:
+        The normalised path: no leading slash, backslashes converted to ``/``, and
+        empty and ``.`` segments removed.
+
+    Raises:
+        ValueError: If the path is empty, contains percent-encoded sequences, control
+            characters, ``?`` or ``#``, ends with a separator (a directory listing),
+            or contains a ``..`` segment.
+    """
+    if not file_path or not file_path.strip():
+        raise ValueError("file_path must not be empty.")
+    if unquote(file_path) != file_path:
+        raise ValueError("file_path must not contain percent-encoded sequences.")
+    if _has_control_chars(file_path) or any(ch in _REMOTE_FORBIDDEN_CHARS for ch in file_path):
+        raise ValueError("file_path must not contain control characters, '?' or '#'.")
+    if file_path.endswith(("/", "\\")):
+        raise ValueError(
+            "file_path must refer to a file, not a directory. "
+            "Use get_file_downloads_directory to list a directory."
+        )
+
+    segments = [seg for seg in file_path.replace("\\", "/").split("/") if seg not in ("", ".")]
+    if not segments:
+        raise ValueError("file_path must not be empty.")
+    if ".." in segments:
+        raise ValueError("file_path must not contain '..' path traversal segments.")
+    return "/".join(segments)
+
+
+def validate_local_path(local_path: str, base_dir: str, *, must_exist: bool = False) -> Path:
+    """Resolve ``local_path`` to a real path inside ``base_dir``.
+
+    Symlinks are followed before the containment check, so a link that points outside
+    ``base_dir`` is rejected, while a link that stays inside it is allowed.
+
+    Args:
+        local_path: Caller-supplied relative path.
+        base_dir: The configured local file directory (already resolved with
+            ``os.path.realpath``).
+        must_exist: When True, the target must be an existing regular file (read).
+            When False, it need not exist but must not be a directory (write).
+
+    Returns:
+        The resolved absolute path. Callers must use this value, not ``local_path``.
+
+    Raises:
+        ValueError: If the path is empty, absolute, contains control characters,
+            escapes ``base_dir``, refers to ``base_dir`` itself, or fails the
+            existence/type check selected by ``must_exist``. On Windows, drive
+            letters, alternate streams, reserved device names and names ending in a
+            dot or space are also rejected.
+    """
+    if not local_path or not local_path.strip():
+        raise ValueError("local_path must not be empty.")
+    if _has_control_chars(local_path):
+        raise ValueError("local_path must not contain control characters.")
+    if os.path.isabs(local_path) or local_path.startswith(("/", "\\")) or Path(local_path).anchor:
+        raise ValueError("local_path must be a relative path.")
+
+    if os.name == "nt":
+        for part in local_path.replace("\\", "/").split("/"):
+            if part in ("", ".", ".."):
+                continue
+            if ":" in part:
+                raise ValueError("local_path must not contain ':'.")
+            if part != part.rstrip(" ."):
+                raise ValueError("local_path components must not end with a dot or a space.")
+            if part.split(".", 1)[0].rstrip(" ").upper() in _WINDOWS_RESERVED_NAMES:
+                raise ValueError("local_path must not contain a reserved device name.")
+
+    resolved = os.path.realpath(os.path.join(base_dir, local_path))
+
+    if not _is_within(base_dir, resolved):
+        raise ValueError("local_path would escape the permitted local file directory.")
+    if os.path.normcase(resolved) == os.path.normcase(base_dir):
+        raise ValueError("local_path must point to a file, not the local file directory itself.")
+    if must_exist:
+        if not os.path.isfile(resolved):
+            raise ValueError("local_path does not point to an existing file.")
+    elif os.path.isdir(resolved):
+        raise ValueError("local_path must point to a file, not a directory.")
+
+    return Path(resolved)
+
+
+def write_local_file(dest: Path, data: bytes, base_dir: str) -> None:
+    """Atomically write ``data`` to ``dest``, which must lie inside ``base_dir``.
+
+    ``dest`` should come from :func:`validate_local_path`. Containment is re-checked
+    here after parent directories are created. The data is written to an owner-only
+    (0600) temporary file in the destination directory and moved into place with
+    ``os.replace``, which replaces a symlink at ``dest`` rather than following it.
+    No partial file is left behind on failure.
+
+    Args:
+        dest: Resolved destination path.
+        data: File content.
+        base_dir: The configured local file directory.
+
+    Raises:
+        ValueError: If the destination escapes ``base_dir``, is a directory, or the
+            write fails. The message never includes the path.
+    """
+    tmp_name: str | None = None
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        parent = os.path.realpath(dest.parent)
+        if not _is_within(base_dir, parent):
+            raise ValueError("Destination would escape the permitted local file directory.")
+        final = os.path.join(parent, dest.name)
+        if os.path.isdir(final):
+            raise ValueError("local_path must point to a file, not a directory.")
+
+        fd, tmp_name = tempfile.mkstemp(dir=parent, prefix=".ivia-", suffix=".tmp")
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.replace(tmp_name, final)
+        tmp_name = None
+    except OSError as exc:
+        raise ValueError(f"Failed to write local file: {exc.strerror or 'I/O error'}.") from exc
+    finally:
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
 
 
 async def elicit_confirmation(ctx: Context, message: str) -> bool:

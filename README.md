@@ -18,7 +18,7 @@ The server enables AI assistants and other MCP clients to perform administrative
 - **Logging & Diagnostics**: Application logs and runtime trace specifications
 - **Safety Confirmations**: MCP elicitation confirmation required before any state-modifying operation executes; opt out with `--skip-confirmation`
 - **Read-only Mode**: State-modifying operations are hidden from discovery and blocked by default; opt in with `--enable-environment-modifications`
-- **Local File Operations**: Download files from the appliance to the local filesystem; opt in with `--enable-local-file-operations`. All file access is restricted to the server's working directory.
+- **Local File Operations**: Download files from the appliance to the local filesystem; opt in with `--enable-local-file-operations <directory>`. All file access is restricted to that directory.
 
 ## Installation
 
@@ -64,11 +64,15 @@ In automated pipelines where interactive confirmation is not possible (CI/CD, sc
 
 #### Local file operations
 
-By default the server blocks any operation that reads from or writes to the local filesystem. To enable operations such as `download_file` (which saves an appliance file to a local path), pass `--enable-local-file-operations` at startup.
+By default the server blocks any operation that reads from or writes to the local filesystem. To enable operations such as `download_file` (which saves an appliance file to a local path) and `import_ssl_personal_cert` (which reads a PKCS#12 file), pass `--enable-local-file-operations <directory>` at startup.
 
-All file access is restricted to the server's **working directory** — any `local_path` that resolves outside the working directory is rejected before any I/O is performed, regardless of how the path is expressed (absolute paths, `..` traversal sequences, symlinks that escape the boundary, etc.).
+`<directory>` is the **only** directory files can be read from or written to. It must already exist and be readable and writable by the server process. The server refuses to start if the directory is missing, is not a directory, or is a filesystem root, and prints a warning if it is writable by group or others.
 
-> **Security note:** Only enable `--enable-local-file-operations` when the MCP server process is running with a working directory that you are comfortable writing appliance files into.
+Every `local_path` must be a **relative** path and is resolved against `<directory>`. A path is rejected before any I/O is performed if it is absolute, contains `..` sequences or control characters, or resolves outside `<directory>` (including through symlinks). Symlinks whose target stays inside `<directory>` are allowed. Downloads are written atomically with owner-only permissions (`0600`), and an existing file at the same path is overwritten.
+
+On the appliance side, `download_file` rejects `file_path` values that contain percent-encoded sequences, `..` segments, control characters, `?` or `#`, or that end with a slash (use `get_file_downloads_directory` to list directories).
+
+> **Docker:** Mount the host directory into the container and pass the container path, for example `-v /host/ivia-files:/data/ivia-files` with `--enable-local-file-operations /data/ivia-files`. The container user must be able to read and write the mount.
 
 #### Bound-appliance mode
 
@@ -116,8 +120,8 @@ python -m ibm_verify_identity_access_mcp_server --insecure-skip-tls-verify
 # HTTP transport
 python -m ibm_verify_identity_access_mcp_server --bind-address 127.0.0.1 --bind-port 9000
 
-# Local file operations enabled (e.g. to download appliance files)
-python -m ibm_verify_identity_access_mcp_server --enable-local-file-operations
+# Local file operations enabled, restricted to one directory (e.g. to download appliance files)
+python -m ibm_verify_identity_access_mcp_server --enable-local-file-operations /srv/ivia-files
 ```
 
 #### HTTPS
@@ -152,7 +156,7 @@ Add the server to your MCP client's configuration file. The examples below use t
         "--insecure-skip-tls-verify",
         "--enable-environment-modifications",
         "--skip-confirmation",
-        "--enable-local-file-operations"
+        "--enable-local-file-operations", "/path/to/ivia-files"
       ],
       "env": {
         "IVIA_HOST": "10.0.0.100",
@@ -170,7 +174,7 @@ IVIA_HOST=10.0.0.100 IVIA_USERNAME=admin IVIA_PASSWORD=s3cret \
 python -m ibm_verify_identity_access_mcp_server --bind-address 127.0.0.1 --bind-port 9000 \
     --ssl-certfile /path/to/cert.pem --ssl-keyfile /path/to/key.pem \
     --insecure-skip-tls-verify --enable-environment-modifications \
-    --skip-confirmation --enable-local-file-operations
+    --skip-confirmation --enable-local-file-operations /path/to/ivia-files
 ```
 Then point the client at it:
 ```json
@@ -227,11 +231,12 @@ ibm-verify-identity-access-mcp-server/
 ├── server.py                    # Dev entry point (delegates to package)
 ├── tests/                       # Test suite
 │   ├── test_registry.py         # Registry structure & operation unit tests
-│   └── test_discovery_execute.py # Discovery, execute, and tool registration tests
+│   ├── test_discovery_execute.py # Discovery, execute, and tool registration tests
+│   └── test_path_safety.py      # Local/remote path validation and safe file write tests
 ├── ibm_verify_identity_access_mcp_server/
 │   ├── server.py                # MCP server logic and tool registration (4 tools)
 │   ├── tools/
-│   │   ├── config.py            # Shared server configuration (_modifications_enabled, _skip_confirmation, _local_file_ops_enabled flags)
+│   │   ├── config.py            # Shared server configuration (_modifications_enabled, _skip_confirmation flags, _local_file_dir)
 │   │   ├── utils.py             # Shared build_response() and elicit_confirmation() utilities
 │   │   ├── discovery.py         # ivia_discover, ivia_list_categories, ivia_get_operation_details
 │   │   ├── execute.py           # ivia_execute tool
@@ -268,7 +273,7 @@ ibm-verify-identity-access-mcp-server/
 - All LMI communication uses HTTPS and the appliance's TLS certificate is verified by default. See [TLS certificate verification](#tls-certificate-verification)
 - Consider network security when exposing LMI endpoints via HTTP transport
 - The server starts in **read-only mode** by default; pass `--enable-environment-modifications` only in environments where write access is intentional
-- Local filesystem operations are disabled by default; pass `--enable-local-file-operations` only when the working directory is an appropriate write target. All writes are constrained to the server's working directory — path traversal is blocked at the operation level.
+- Local filesystem operations are disabled by default; pass `--enable-local-file-operations <directory>` only for a directory that is an appropriate read/write target. All reads and writes are constrained to that directory — path traversal and symlink escapes are blocked, and writes are atomic with owner-only permissions.
 
 ## License
 

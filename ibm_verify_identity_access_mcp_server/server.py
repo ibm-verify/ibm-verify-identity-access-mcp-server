@@ -5,6 +5,8 @@ IBM Verify Identity Access MCP Server
 
 import argparse
 import os
+import stat
+import sys
 
 from fastmcp import FastMCP
 
@@ -17,14 +19,53 @@ mcp.mount(discovery.mcp)
 mcp.mount(execute.mcp)
 
 
+def resolve_local_file_dir(path: str) -> tuple[str, str | None]:
+    """Validate the ``--enable-local-file-operations`` directory.
+
+    Args:
+        path: The directory supplied on the command line.
+
+    Returns:
+        A ``(real_path, warning)`` tuple. ``real_path`` is the absolute path with
+        ``~`` expanded and symlinks resolved. ``warning`` is a message when the
+        directory is group- or world-writable, otherwise ``None``.
+
+    Raises:
+        ValueError: If the path is empty, does not exist, is not a directory, is not
+            readable and writable by this process, or is a filesystem root.
+    """
+    if not path or not path.strip():
+        raise ValueError("the local file directory must not be empty")
+
+    real = os.path.realpath(os.path.expanduser(path))
+    if not os.path.isdir(real):
+        raise ValueError(f"local file directory {path!r} does not exist or is not a directory")
+    if os.path.dirname(real) == real:
+        raise ValueError("the local file directory must not be a filesystem root")
+    if not os.access(real, os.R_OK | os.W_OK | os.X_OK):
+        raise ValueError(f"local file directory {path!r} must be readable and writable")
+
+    warning = None
+    if os.name != "nt" and os.stat(real).st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        warning = (
+            f"local file directory {real!r} is writable by group or others; "
+            "other local users could tamper with files used by this server"
+        )
+    return real, warning
+
+
 def main() -> None:
     """Parse arguments and start the MCP server."""
     parser = argparse.ArgumentParser(description="IVIA MCP Server")
     parser.add_argument("--bind-address", help="IP address to bind to (enables HTTP transport)")
-    parser.add_argument("--bind-port", type=int, default=9000, help="Port to listen on (default: 9000)")
+    parser.add_argument(
+        "--bind-port", type=int, default=9000, help="Port to listen on (default: 9000)"
+    )
     parser.add_argument("--ssl-certfile", help="Path to TLS certificate file (enables HTTPS)")
     parser.add_argument("--ssl-keyfile", help="Path to TLS private key file")
-    parser.add_argument("--ssl-keyfile-password", help="Password for the TLS private key (if encrypted)")
+    parser.add_argument(
+        "--ssl-keyfile-password", help="Password for the TLS private key (if encrypted)"
+    )
     parser.add_argument(
         "--enable-environment-modifications",
         action="store_true",
@@ -46,20 +87,21 @@ def main() -> None:
     )
     parser.add_argument(
         "--enable-local-file-operations",
-        action="store_true",
-        default=False,
+        metavar="DIRECTORY",
+        default=None,
         help=(
             "Enable operations that read from or write to the local filesystem, such as "
-            "downloading a file from the appliance to a local path. "
-            "File access is restricted to the server's working directory; "
-            "path traversal attempts are blocked."
+            "downloading a file from the appliance to a local path. DIRECTORY is the only "
+            "directory files may be read from or written to; it must already exist. "
+            "Path traversal attempts are blocked. When omitted, local file operations "
+            "are disabled."
         ),
     )
     parser.add_argument(
         "--ivia-host",
         help="Hostname or IP address of the IVIA appliance to bind to (or set IVIA_HOST). "
-             "When provided, ivia_execute uses these credentials for every call and does not "
-             "require host/username/password per request.",
+        "When provided, ivia_execute uses these credentials for every call and does not "
+        "require host/username/password per request.",
     )
     parser.add_argument(
         "--ivia-username",
@@ -68,8 +110,8 @@ def main() -> None:
     parser.add_argument(
         "--ivia-password",
         help="Admin password for the bound appliance (or set IVIA_PASSWORD). "
-             "Prefer the IVIA_PASSWORD environment variable over this flag in production "
-             "to avoid exposing the password in the process list.",
+        "Prefer the IVIA_PASSWORD environment variable over this flag in production "
+        "to avoid exposing the password in the process list.",
     )
     parser.add_argument(
         "--insecure-skip-tls-verify",
@@ -95,7 +137,14 @@ def main() -> None:
     # setter here is sufficient.
     _config.set_modifications_enabled(args.enable_environment_modifications)
     _config.set_skip_confirmation(args.skip_confirmation)
-    _config.set_local_file_ops_enabled(args.enable_local_file_operations)
+    if args.enable_local_file_operations is not None:
+        try:
+            local_file_dir, warning = resolve_local_file_dir(args.enable_local_file_operations)
+        except ValueError as exc:
+            parser.error(f"--enable-local-file-operations: {exc}")
+        if warning:
+            print(f"Warning: {warning}", file=sys.stderr)
+        _config.set_local_file_dir(local_file_dir)
 
     # Resolve bound-appliance credentials — CLI args take precedence over env vars.
     ivia_host = args.ivia_host or os.environ.get("IVIA_HOST", "")

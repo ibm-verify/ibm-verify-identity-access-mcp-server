@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -21,7 +22,7 @@ def reset_config() -> None:
     """Reset configuration before each test."""
     _config.set_modifications_enabled(False)
     _config.set_skip_confirmation(False)
-    _config.set_local_file_ops_enabled(False)
+    _config.set_local_file_dir(None)
     _config.set_bound_appliance("", "", "")
 
 
@@ -80,7 +81,7 @@ async def test_execute_unknown_operation() -> None:
     """Test executing an operation not present in the registry."""
     ctx = MagicMock(spec=Context)
     res = await ivia_execute(ctx, "non_existent_op", host="10.0.0.1", password="secret")
-    assert res.startswith("Error: Operation \"non_existent_op\" not found in registry.")
+    assert res.startswith('Error: Operation "non_existent_op" not found in registry.')
 
 
 @pytest.mark.asyncio
@@ -170,3 +171,51 @@ async def test_execute_bound_mode() -> None:
         params={"rule_id": "1"},
     )
     assert "was ignored: this MCP server is pre-configured" in res
+
+
+@pytest.mark.asyncio
+async def test_execute_value_error_is_returned_and_logged_without_traceback(
+    caplog: pytest.LogCaptureFixture, tmp_path: Path
+) -> None:
+    """A ValueError from a wrapper (rejected input) is an expected error, not a crash."""
+    _config.set_local_file_dir(str(tmp_path))
+    ctx = MagicMock(spec=Context)
+
+    with patch("pyivia.Factory", return_value=MagicMock()):
+        with caplog.at_level("WARNING"):
+            res = await ivia_execute(
+                ctx,
+                "download_file",
+                host="10.0.0.1",
+                password="secret",
+                params={"file_path": "ssl/a.crt", "local_path": "../escape.txt"},
+            )
+
+    assert res.startswith("Error: Operation failed: ")
+    assert "escape" in res
+    assert any("rejected" in r.getMessage() for r in caplog.records)
+    # Expected rejections must not log a traceback at WARNING level or above.
+    assert not [r for r in caplog.records if r.exc_info]
+
+
+@pytest.mark.asyncio
+async def test_execute_unexpected_exception_still_logs_traceback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Non-ValueError failures are still logged with a traceback and returned as errors."""
+    ctx = MagicMock(spec=Context)
+    mock_factory = MagicMock()
+    mock_factory.get_access_control().mapping_rules.get_rule.side_effect = RuntimeError("boom")
+
+    with patch("pyivia.Factory", return_value=mock_factory):
+        with caplog.at_level("ERROR"):
+            res = await ivia_execute(
+                ctx,
+                "get_mapping_rule",
+                host="10.0.0.1",
+                password="secret",
+                params={"rule_id": "1"},
+            )
+
+    assert res == "Error: Operation failed: boom"
+    assert any(r.exc_info for r in caplog.records)

@@ -20,10 +20,21 @@ from __future__ import annotations
 from ibm_verify_identity_access_mcp_server.tools.registry import (
     aac,
     system,
+    web,
 )
+from ibm_verify_identity_access_mcp_server.tools.registry import (
+    logging as logging_registry,
+)
+
+# Re-export the dataclasses so callers can do:
+#   from ibm_verify_identity_access_mcp_server.tools.registry import Operation
 from ibm_verify_identity_access_mcp_server.tools.registry._models import (
+    _COUNT_PARAM,
     _FILTER_PARAM,
     _RULE_ID_PARAM,
+    _SORT_AND_FILTER_PARAMS,
+    _SORT_BY_PARAM,
+    _START_PARAM,
     FactoryProtocol,
     Operation,
     OperationParam,
@@ -33,8 +44,12 @@ __all__ = [
     "FactoryProtocol",
     "Operation",
     "OperationParam",
+    "_COUNT_PARAM",
     "_FILTER_PARAM",
     "_RULE_ID_PARAM",
+    "_SORT_AND_FILTER_PARAMS",
+    "_SORT_BY_PARAM",
+    "_START_PARAM",
     "OPERATIONS",
     "get_operation",
     "list_categories",
@@ -46,7 +61,9 @@ __all__ = [
 
 OPERATIONS: list[Operation] = (
     system.OPERATIONS
+    + web.OPERATIONS
     + aac.OPERATIONS
+    + logging_registry.OPERATIONS
 )
 
 
