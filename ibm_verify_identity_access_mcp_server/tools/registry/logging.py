@@ -445,7 +445,10 @@ OPERATIONS: list[Operation] = [
                 type="str",
                 required=True,
                 default=None,
-                description="UUID of the remote syslog forwarding policy to update.",
+                description=(
+                    "UUID of the remote syslog forwarding policy to update. "
+                    "This is the 'id' field of the policy returned by list_remote_syslog."
+                ),
             ),
             OperationParam(
                 name="server",
