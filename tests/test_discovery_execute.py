@@ -137,6 +137,31 @@ async def test_execute_success_flow() -> None:
 
 
 @pytest.mark.asyncio
+async def test_list_mapping_rules_omits_content() -> None:
+    """list_mapping_rules strips the JavaScript content from each rule."""
+    ctx = MagicMock(spec=Context)
+
+    mock_resp = MagicMock()
+    mock_resp.success = True
+    mock_resp.status_code = 200
+    mock_resp.json = [
+        {"id": "1", "name": "rule_one", "category": "InfoMap", "content": "SECRET_JS_ONE"},
+        {"id": "2", "name": "rule_two", "category": "InfoMap", "content": "SECRET_JS_TWO"},
+    ]
+
+    mock_factory = MagicMock()
+    mock_factory.get_access_control().mapping_rules.list_rules.return_value = mock_resp
+
+    with patch("pyivia.Factory", return_value=mock_factory):
+        res = await ivia_execute(ctx, "list_mapping_rules", host="10.0.0.1", password="secret")
+        assert res.startswith("Success: ")
+        assert "rule_one" in res
+        assert "rule_two" in res
+        assert "content" not in res
+        assert "SECRET_JS" not in res
+
+
+@pytest.mark.asyncio
 async def test_execute_confirmation_cancelled() -> None:
     """Test state-modifying operation cancellation when user declines prompt."""
     _config.set_modifications_enabled(True)

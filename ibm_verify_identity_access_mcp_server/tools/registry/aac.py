@@ -13,6 +13,7 @@ from ibm_verify_identity_access_mcp_server.tools.registry._models import (
     FactoryProtocol,
     Operation,
     OperationParam,
+    _StaticResult,
 )
 
 __all__ = ["OPERATIONS"]
@@ -26,7 +27,17 @@ __all__ = ["OPERATIONS"]
 def _list_mapping_rules(
     factory: FactoryProtocol, filter_expr: str | None = None, **_kwargs: Any
 ) -> Any:
-    return factory.get_access_control().mapping_rules.list_rules(filter=filter_expr)
+    resp = factory.get_access_control().mapping_rules.list_rules(filter=filter_expr)
+    if not resp.success or not isinstance(resp.json, list):
+        return resp
+
+    # Omit the (potentially large) JavaScript content; callers use get_mapping_rule for that.
+    return _StaticResult(
+        [
+            {k: v for k, v in rule.items() if k != "content"} if isinstance(rule, dict) else rule
+            for rule in resp.json
+        ]
+    )
 
 
 def _get_mapping_rule(factory: FactoryProtocol, rule_id: str = "", **_kwargs: Any) -> Any:
@@ -50,7 +61,10 @@ def _delete_mapping_rule(factory: FactoryProtocol, rule_id: str = "", **_kwargs:
 OPERATIONS: list[Operation] = [
     Operation(
         name="list_mapping_rules",
-        description="List all AAC JavaScript mapping rules. Optional filter narrows results.",
+        description=(
+            "List all AAC JavaScript mapping rules (metadata only; the JavaScript content is "
+            "omitted — use get_mapping_rule to retrieve it). Optional filter narrows results."
+        ),
         category="AAC / Mapping Rules",
         tags=["aac", "mapping", "rule", "javascript", "list"],
         read_only=True,
