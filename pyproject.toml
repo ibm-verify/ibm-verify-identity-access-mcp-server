@@ -44,6 +44,9 @@ line-length = 100
 select = ["F", "E", "I", "A"]
 ignore = ["E501"]
 
+[tool.ruff.lint.isort]
+known-third-party = ["pyivia"]
+
 [tool.mypy]
 strict = false
 ignore_missing_imports = true

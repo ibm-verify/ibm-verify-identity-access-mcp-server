@@ -11,9 +11,9 @@ import json
 import logging
 from typing import Any
 
+import pyivia
 from fastmcp import Context, FastMCP
 
-import pyivia
 from ibm_verify_identity_access_mcp_server.tools import config as _config
 from ibm_verify_identity_access_mcp_server.tools.registry import get_operation
 from ibm_verify_identity_access_mcp_server.tools.utils import build_response, elicit_confirmation
