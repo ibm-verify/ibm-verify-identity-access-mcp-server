@@ -5,6 +5,7 @@ Shared utility functions for ibm-verify-identity-access-mcp-server tool modules.
 import os
 import tempfile
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote
 
 from fastmcp import Context
@@ -35,14 +36,47 @@ def _is_within(base_dir: str, candidate: str) -> bool:
         return False
 
 
-def validate_remote_path(file_path: str) -> str:
-    """Validate and normalise an appliance path under ``/isam/downloads/``.
+def validate_path_segment(value: str, param_name: str) -> str:
+    """Validate a caller-supplied value that is inserted as one segment of a request URL path.
+
+    pyivia builds endpoints by string formatting, and ``requests`` normalises ``..``
+    segments, so an unchecked value such as ``../other`` could address a different
+    resource. The value is never URL-decoded; it is validated exactly as received.
+
+    Args:
+        value: Caller-supplied identifier (e.g. a snapshot id, uuid, keystore name or label).
+        param_name: Parameter name used in the error message.
+
+    Returns:
+        ``value`` unchanged.
+
+    Raises:
+        ValueError: If the value is empty, is ``.`` or ``..``, or contains a path
+            separator (``/`` or ``\\``), ``?``, ``#``, a control character or a
+            percent-encoded sequence.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{param_name} must not be empty.")
+    if _has_control_chars(value):
+        raise ValueError(f"{param_name} must not contain control characters.")
+    if any(ch in _REMOTE_FORBIDDEN_CHARS or ch in "/\\" for ch in value):
+        raise ValueError(f"{param_name} must not contain '/', '\\', '?' or '#'.")
+    if unquote(value) != value:
+        raise ValueError(f"{param_name} must not contain percent-encoded sequences.")
+    if value in (".", ".."):
+        raise ValueError(f"{param_name} must not be '.' or '..'.")
+    return value
+
+
+def validate_remote_path(file_path: str, param_name: str = "file_path") -> str:
+    """Validate and normalise an appliance-relative path (e.g. under ``/isam/downloads/``).
 
     The input is never URL-decoded. It is validated exactly as received, so decoding
     cannot introduce new characters (``?``, ``#``, CR/LF or ``../``).
 
     Args:
         file_path: Caller-supplied path of a file on the appliance.
+        param_name: Parameter name used in error messages.
 
     Returns:
         The normalised path: no leading slash, backslashes converted to ``/``, and
@@ -54,22 +88,22 @@ def validate_remote_path(file_path: str) -> str:
             or contains a ``..`` segment.
     """
     if not file_path or not file_path.strip():
-        raise ValueError("file_path must not be empty.")
+        raise ValueError(f"{param_name} must not be empty.")
     if unquote(file_path) != file_path:
-        raise ValueError("file_path must not contain percent-encoded sequences.")
+        raise ValueError(f"{param_name} must not contain percent-encoded sequences.")
     if _has_control_chars(file_path) or any(ch in _REMOTE_FORBIDDEN_CHARS for ch in file_path):
-        raise ValueError("file_path must not contain control characters, '?' or '#'.")
+        raise ValueError(f"{param_name} must not contain control characters, '?' or '#'.")
     if file_path.endswith(("/", "\\")):
         raise ValueError(
-            "file_path must refer to a file, not a directory. "
+            f"{param_name} must refer to a file, not a directory. "
             "Use get_file_downloads_directory to list a directory."
         )
 
     segments = [seg for seg in file_path.replace("\\", "/").split("/") if seg not in ("", ".")]
     if not segments:
-        raise ValueError("file_path must not be empty.")
+        raise ValueError(f"{param_name} must not be empty.")
     if ".." in segments:
-        raise ValueError("file_path must not contain '..' path traversal segments.")
+        raise ValueError(f"{param_name} must not contain '..' path traversal segments.")
     return "/".join(segments)
 
 
@@ -217,3 +251,19 @@ def build_response(message: str, success: bool = True, pending_changes: bool = F
     else:
         response = f"Error: {message}"
     return response
+
+
+def keep_existing_value(value: Any, existing: Any) -> Any:
+    """Return the caller-supplied value, or the existing one when it was not supplied.
+
+    Intended for read-modify-write operations: ``None`` means "not supplied", so
+    ``existing`` (the value read back from the appliance) is preserved.
+
+    Args:
+        value: The value supplied by the caller, or ``None`` if omitted.
+        existing: The current value on the appliance.
+
+    Returns:
+        ``existing`` when ``value`` is ``None``, otherwise ``value``.
+    """
+    return existing if value is None else value

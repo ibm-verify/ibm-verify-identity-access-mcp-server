@@ -2,8 +2,8 @@
 Dataclass models for the IVIA operation registry.
 
 Separated from ``__init__.py`` to avoid circular imports: domain sub-modules
-(``system``, ``web``, ``aac``, ``logging``) import ``Operation`` and 
-``OperationParam`` from here, while ``__init__.py`` imports those 
+(``system``, ``web``, ``aac``, ``logging``) import ``Operation`` and
+``OperationParam`` from here, while ``__init__.py`` imports those
 domain modules. Both files can import from ``_models`` safely.
 """
 

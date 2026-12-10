@@ -18,6 +18,7 @@ from ibm_verify_identity_access_mcp_server.tools.registry._models import (
     OperationParam,
     _StaticResult,
 )
+from ibm_verify_identity_access_mcp_server.tools.utils import validate_remote_path
 
 __all__ = ["OPERATIONS"]
 
@@ -94,7 +95,9 @@ def _get_application_log(
     factory: FactoryProtocol, path: str = "", length: int = 50, start: int = 1, **_kwargs: Any
 ) -> Any:
     diag = factory.get_analysis_diagnostics()
-    return diag.application_log.get_application_log(path, length=length, start=start)
+    return diag.application_log.get_application_log(
+        validate_remote_path(path, "path"), length=length, start=start
+    )
 
 
 def _clear_application_log(factory: FactoryProtocol, path: str = "", **_kwargs: Any) -> Any:
@@ -381,8 +384,7 @@ OPERATIONS: list[Operation] = [
                 required=False,
                 default=None,
                 description=(
-                    "SSL key database label for TLS connections "
-                    "(required when protocol is \"tls\")."
+                    'SSL key database label for TLS connections (required when protocol is "tls").'
                 ),
             ),
             OperationParam(
@@ -397,9 +399,7 @@ OPERATIONS: list[Operation] = [
                 type="str",
                 required=False,
                 default=None,
-                description=(
-                    "Label of the client certificate for mutual TLS authentication."
-                ),
+                description=("Label of the client certificate for mutual TLS authentication."),
             ),
             OperationParam(
                 name="permitted_peers",
@@ -432,9 +432,7 @@ OPERATIONS: list[Operation] = [
     ),
     Operation(
         name="update_remote_syslog_policy",
-        description=(
-            "Update a specific remote syslog forwarding policy entry by its UUID."
-        ),
+        description=("Update a specific remote syslog forwarding policy entry by its UUID."),
         category="Logging & Diagnostics",
         tags=["syslog", "rsyslog", "remote", "forwarding", "logging", "update", "policy"],
         read_only=False,
@@ -491,8 +489,7 @@ OPERATIONS: list[Operation] = [
                 required=False,
                 default=None,
                 description=(
-                    "SSL key database label for TLS connections "
-                    "(required when protocol is \"tls\")."
+                    'SSL key database label for TLS connections (required when protocol is "tls").'
                 ),
             ),
             OperationParam(
@@ -507,9 +504,7 @@ OPERATIONS: list[Operation] = [
                 type="str",
                 required=False,
                 default=None,
-                description=(
-                    "Label of the client certificate for mutual TLS authentication."
-                ),
+                description=("Label of the client certificate for mutual TLS authentication."),
             ),
             OperationParam(
                 name="permitted_peers",
@@ -534,8 +529,7 @@ OPERATIONS: list[Operation] = [
         ],
         pyivia_call=_update_remote_syslog_policy,
         confirmation_message=(
-            "This will update the remote syslog forwarding policy '{uuid}'. "
-            "Do you want to proceed?"
+            "This will update the remote syslog forwarding policy '{uuid}'. Do you want to proceed?"
         ),
     ),
 ]

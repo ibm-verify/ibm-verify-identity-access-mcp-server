@@ -12,6 +12,7 @@ from ibm_verify_identity_access_mcp_server.tools.registry._models import (
     Operation,
     OperationParam,
 )
+from ibm_verify_identity_access_mcp_server.tools.utils import validate_path_segment
 
 __all__ = ["OPERATIONS"]
 
@@ -103,9 +104,9 @@ def _get_runtime_configuration_file_entry(
     **_kwargs: Any,
 ) -> Any:
     return factory.get_web_settings().runtime_component.get_configuration_file_entry(
-        resource=resource,
-        stanza=stanza,
-        entry=entry,
+        resource=validate_path_segment(resource, "resource"),
+        stanza=validate_path_segment(stanza, "stanza"),
+        entry=None if entry is None else validate_path_segment(entry, "entry"),
     )
 
 
@@ -119,7 +120,9 @@ def _list_instances(factory: FactoryProtocol, **_kwargs: Any) -> Any:
 
 
 def _restart_instance(factory: FactoryProtocol, webseal_id: str = "", **_kwargs: Any) -> Any:
-    return factory.get_web_settings().reverse_proxy.restart_instance(webseal_id)
+    return factory.get_web_settings().reverse_proxy.restart_instance(
+        validate_path_segment(webseal_id, "webseal_id")
+    )
 
 
 def _create_instance(
@@ -169,7 +172,9 @@ def _delete_instance(
     admin_pwd: str = "",
     **_kwargs: Any,
 ) -> Any:
-    return factory.get_web_settings().reverse_proxy.delete_instance(webseal_id, admin_id, admin_pwd)
+    return factory.get_web_settings().reverse_proxy.delete_instance(
+        validate_path_segment(webseal_id, "webseal_id"), admin_id, admin_pwd
+    )
 
 
 # ---------------------------------------------------------------------------

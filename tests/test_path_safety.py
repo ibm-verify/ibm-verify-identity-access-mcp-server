@@ -317,7 +317,7 @@ def test_download_file_writes_bytes_and_reports_relative_path(configured: str) -
     assert (Path(configured) / "out" / "a.crt").read_bytes() == b"\x89PNG"
     assert configured not in result.data
     assert os.path.join("out", "a.crt") in result.data
-    factory.get_system_settings().file_downloads.get.assert_called_once_with("ssl/a.crt")
+    factory.get_system_settings().file_downloads.get.assert_called_once_with("ssl/a.crt?type=File")
 
 
 def test_download_file_encodes_str_data(configured: str) -> None:
@@ -354,6 +354,61 @@ def test_download_file_requires_configured_directory() -> None:
     _config.set_local_file_dir(None)
     with pytest.raises(ValueError, match="not enabled"):
         system._download_file(_factory_returning(b"x"), file_path="a", local_path="a.txt")
+
+
+def _snapshot_factory(data: object, status_code: int = 200) -> MagicMock:
+    factory = MagicMock()
+    client = factory.get_system_settings.return_value.snapshot._client
+    client.get.return_value = MagicMock(status_code=status_code, data=data, success=False)
+    return factory
+
+
+def test_download_snapshot_uses_download_endpoint_and_writes_file(configured: str) -> None:
+    factory = _snapshot_factory(b"PK\x03\x04snap")
+    result = system._download_snapshot(factory, snapshot_id="abc", local_path="snaps/a.snapshot")
+
+    assert (Path(configured) / "snaps" / "a.snapshot").read_bytes() == b"PK\x03\x04snap"
+    assert configured not in result.data
+    assert os.path.join("snaps", "a.snapshot") in result.data
+    client = factory.get_system_settings().snapshot._client
+    client.get.assert_called_once_with(
+        "/snapshots/download",
+        accept_type="*/*",
+        parameters={"record_ids": "abc"},
+    )
+
+
+def test_download_snapshot_failure_leaves_existing_file_and_creates_nothing(
+    configured: str,
+) -> None:
+    existing = Path(configured) / "a.snapshot"
+    existing.write_bytes(b"good")
+    factory = _snapshot_factory('{"message": "not found"}', status_code=404)
+
+    resp = system._download_snapshot(factory, snapshot_id="abc", local_path="a.snapshot")
+    assert resp.success is False
+    resp = system._download_snapshot(factory, snapshot_id="abc", local_path="new/dir/b.snapshot")
+    assert resp.success is False
+
+    assert existing.read_bytes() == b"good"
+    assert not (Path(configured) / "new").exists()
+
+
+def test_download_snapshot_rejects_unexpected_data_type(configured: str) -> None:
+    with pytest.raises(ValueError, match="Unexpected response"):
+        system._download_snapshot(
+            _snapshot_factory(None), snapshot_id="abc", local_path="a.snapshot"
+        )
+    assert list(Path(configured).iterdir()) == []
+
+
+def test_download_snapshot_validates_before_calling_appliance(configured: str) -> None:
+    factory = _snapshot_factory(b"x")
+    with pytest.raises(ValueError):
+        system._download_snapshot(factory, snapshot_id="../x", local_path="a.snapshot")
+    with pytest.raises(ValueError):
+        system._download_snapshot(factory, snapshot_id="abc", local_path="../escape.snapshot")
+    factory.get_system_settings().snapshot._client.get.assert_not_called()
 
 
 def test_import_cert_rejects_escape_before_calling_pyivia(configured: str) -> None:

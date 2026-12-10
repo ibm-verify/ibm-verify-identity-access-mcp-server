@@ -60,10 +60,7 @@ __all__ = [
 # ---------------------------------------------------------------------------
 
 OPERATIONS: list[Operation] = (
-    system.OPERATIONS
-    + web.OPERATIONS
-    + aac.OPERATIONS
-    + logging_registry.OPERATIONS
+    system.OPERATIONS + web.OPERATIONS + aac.OPERATIONS + logging_registry.OPERATIONS
 )
 
 
