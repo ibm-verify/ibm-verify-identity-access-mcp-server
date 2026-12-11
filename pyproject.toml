@@ -7,7 +7,7 @@ license = {text = "Apache-2.0"}
 requires-python = ">=3.12"
 dependencies = [
     "fastmcp>=3.4.11",
-    "pyivia>=0.2.56",
+    "pyivia>=0.2.58",
 ]
 authors = [
     {name = "Ben Straubinger", email = "bstraubi@au1.ibm.com"}
