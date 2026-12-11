@@ -137,6 +137,96 @@ async def test_execute_success_flow() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("raw", "expect_enable"),
+    [("false", False), ("False", False), ("true", True), (False, False), (True, True)],
+)
+async def test_execute_coerces_bool_strings(raw: object, expect_enable: bool) -> None:
+    """Boolean parameters sent as strings must be coerced, not treated by truthiness."""
+    _config.set_modifications_enabled(True)
+    _config.set_skip_confirmation(True)
+    ctx = MagicMock(spec=Context)
+
+    mock_resp = MagicMock()
+    mock_resp.success = True
+    mock_resp.json = {}
+    mock_resp.data = "{}"
+    mock_factory = MagicMock()
+    auth = mock_factory.get_access_control().authentication
+    auth.enable_all_policies.return_value = mock_resp
+    auth.disable_all_policies.return_value = mock_resp
+
+    with patch("pyivia.Factory", return_value=mock_factory):
+        res = await ivia_execute(
+            ctx,
+            "enable_disable_all_authn_policies",
+            host="10.0.0.1",
+            password="secret",
+            params={"enabled": raw},
+        )
+    assert res.startswith("Success: ")
+    assert auth.enable_all_policies.called is expect_enable
+    assert auth.disable_all_policies.called is (not expect_enable)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad", ["maybe", 2, [], {}])
+async def test_execute_rejects_invalid_bool_before_wrapper_runs(bad: object) -> None:
+    """A value that cannot be coerced to bool is rejected before any pyivia call."""
+    _config.set_modifications_enabled(True)
+    _config.set_skip_confirmation(True)
+    ctx = MagicMock(spec=Context)
+
+    with patch("pyivia.Factory") as factory_cls:
+        res = await ivia_execute(
+            ctx,
+            "enable_disable_all_authn_policies",
+            host="10.0.0.1",
+            password="secret",
+            params={"enabled": bad},
+        )
+    assert res.startswith("Error: ")
+    assert 'parameter "enabled"' in res
+    factory_cls.assert_not_called()
+
+
+def test_coerce_params_types() -> None:
+    """Coercion handles int, str, list and dict declarations and drops None values."""
+    from ibm_verify_identity_access_mcp_server.tools.execute import _coerce_params
+    from ibm_verify_identity_access_mcp_server.tools.registry._models import (
+        Operation,
+        OperationParam,
+    )
+
+    def _p(name: str, type_: str) -> OperationParam:
+        return OperationParam(name=name, type=type_, required=False, default=None, description="")
+
+    op = Operation(
+        name="x",
+        description="x",
+        category="x",
+        tags=[],
+        read_only=True,
+        parameters=[
+            _p("i", "int | None"),
+            _p("s", "str | None"),
+            _p("l", "list | None"),
+            _p("d", "dict | None"),
+            _p("b", "bool | None"),
+        ],
+    )
+    out = _coerce_params(
+        op,
+        {"i": "5", "s": 7, "l": "[1, 2]", "d": '{"a": 1}', "b": None, "extra": object},
+    )
+    assert out == {"i": 5, "s": "7", "l": [1, 2], "d": {"a": 1}, "extra": object}
+
+    for bad in ({"i": "x"}, {"i": True}, {"s": ["a"]}, {"l": "{}"}, {"d": "[]"}):
+        with pytest.raises(ValueError):
+            _coerce_params(op, bad)
+
+
+@pytest.mark.asyncio
 async def test_list_mapping_rules_omits_content() -> None:
     """list_mapping_rules strips the JavaScript content from each rule."""
     ctx = MagicMock(spec=Context)

@@ -16,6 +16,7 @@ from fastmcp import Context, FastMCP
 
 from ibm_verify_identity_access_mcp_server.tools import config as _config
 from ibm_verify_identity_access_mcp_server.tools.registry import get_operation
+from ibm_verify_identity_access_mcp_server.tools.registry._models import Operation
 from ibm_verify_identity_access_mcp_server.tools.utils import build_response, elicit_confirmation
 
 logger = logging.getLogger(__name__)
@@ -67,6 +68,100 @@ Returns:
     Operation result, an error message, or "Operation cancelled by user."
     if the user declines the confirmation prompt.
 """
+
+
+_TRUE_STRINGS = frozenset({"true", "yes", "1"})
+_FALSE_STRINGS = frozenset({"false", "no", "0"})
+
+
+def _coerce_value(base_type: str, value: Any) -> Any:
+    """Coerce *value* to the declared *base_type* or raise ``ValueError``.
+
+    Only conversions that are unambiguous are accepted: ``"true"``/``"false"``
+    strings for ``bool``, integral numbers or digit strings for ``int``, integers
+    for ``str`` (identifiers are often sent as numbers) and JSON text for
+    ``list``/``dict``. ``bool`` is never accepted where ``int`` or ``str`` is declared.
+    Unknown base types are passed through unchanged.
+    """
+    if base_type == "bool":
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in _TRUE_STRINGS:
+                return True
+            if lowered in _FALSE_STRINGS:
+                return False
+        raise ValueError("expected a boolean (true or false)")
+
+    if base_type == "int":
+        if isinstance(value, bool):
+            raise ValueError("expected an integer")
+        if isinstance(value, int):
+            return value
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        if isinstance(value, str):
+            try:
+                return int(value.strip())
+            except ValueError:
+                pass
+        raise ValueError("expected an integer")
+
+    if base_type == "str":
+        if isinstance(value, str):
+            return value
+        if isinstance(value, int) and not isinstance(value, bool):
+            return str(value)
+        raise ValueError("expected a string")
+
+    if base_type in ("list", "dict"):
+        expected = list if base_type == "list" else dict
+        if isinstance(value, expected):
+            return value
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+            except ValueError:
+                parsed = None
+            if isinstance(parsed, expected):
+                return parsed
+        article = "a JSON array" if base_type == "list" else "a JSON object"
+        raise ValueError(f"expected {article}")
+
+    return value
+
+
+def _coerce_params(op: Operation, params: dict[str, Any]) -> dict[str, Any]:
+    """Validate and coerce *params* against the operation's declared parameter types.
+
+    Parameters that are not declared by the operation are passed through unchanged.
+    A ``None`` value is treated as "not supplied": it is dropped so the wrapper's own
+    default applies.
+
+    Raises:
+        ValueError: If a supplied value cannot be converted to its declared type. The
+            message names the parameter and the expected type, never the value.
+    """
+    declared = {p.name: p for p in op.parameters}
+    coerced: dict[str, Any] = {}
+    for name, value in params.items():
+        param = declared.get(name)
+        if value is None:
+            continue
+        if param is None:
+            coerced[name] = value
+            continue
+        base_type = next(
+            (t.strip() for t in param.type.split("|") if t.strip() != "None"), param.type
+        )
+        try:
+            coerced[name] = _coerce_value(base_type, value)
+        except ValueError as e:
+            raise ValueError(
+                f'Invalid value for parameter "{name}": {e}, got {type(value).__name__}.'
+            ) from None
+    return coerced
 
 
 def set_bound_mode_docstring() -> None:
@@ -175,8 +270,20 @@ async def ivia_execute(
             )
         host, username, password = bound
 
-    # 3. Validate required parameters. Authentication parameters are top-level;
-    #    operation-specific parameters are supplied through ``params``.
+    # 3a. Validate and coerce parameter types against the declared schema so a wrapper
+    #     never relies on the truthiness of a mistyped value (e.g. the string "false").
+    try:
+        params = _coerce_params(op, params)
+    except ValueError as e:
+        return build_response(
+            f'{e} Operation "{operation_name}". Use ivia_get_operation_details("'
+            + operation_name
+            + '") to see the full parameter schema.',
+            success=False,
+        )
+
+    # 3b. Validate required parameters. Authentication parameters are top-level;
+    #     operation-specific parameters are supplied through ``params``.
     all_params = {**params, "host": host, "username": username, "password": password}
 
     missing: list[str] = []
