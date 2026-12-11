@@ -895,7 +895,7 @@ def _create_ssl_cert_request(
 
 
 def _get_file_downloads_directory(
-    factory: FactoryProtocol, path: str = "", recursive: str | None = None, **_kwargs: Any
+    factory: FactoryProtocol, path: str = "", recursive: bool | None = None, **_kwargs: Any
 ) -> Any:
     # An empty path lists the root. Otherwise the path must be a safe relative path. The
     # appliance accepts it with or without a trailing slash, so any slash is stripped.
@@ -1848,10 +1848,10 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="recursive",
-                type="str | None",
+                type="bool | None",
                 required=False,
                 default=None,
-                description='Return sub-directory contents — "yes" or "no" (optional)',
+                description="Set to True to recursively list sub-directories (optional)",
             ),
         ],
         pyivia_call=_get_file_downloads_directory,
