@@ -20,6 +20,7 @@ from ibm_verify_identity_access_mcp_server.tools.registry._models import (
     _StaticResult,
 )
 from ibm_verify_identity_access_mcp_server.tools.utils import (
+    keep_existing_value,
     validate_path_segment,
     validate_remote_path,
 )
@@ -676,7 +677,7 @@ def _update_fido2_relying_party(
     rp_id: str | None = None,
     origins: list | None = None,
     metadata_set: list | None = None,
-    metadata_soft_fail: bool = True,
+    metadata_soft_fail: bool | None = None,
     mediator_mapping_rule_id: str | None = None,
     attestation_statement_types: list | None = None,
     attestation_statement_formats: list | None = None,
@@ -690,24 +691,64 @@ def _update_fido2_relying_party(
     metadata_services: list | None = None,
     **_kwargs: Any,
 ) -> Any:
-    return factory.get_access_control().fido2_config.update_relying_party(
-        id=validate_path_segment(id, "id"),
-        name=name,
-        rp_id=rp_id,
-        origins=origins,
-        metadata_set=metadata_set if metadata_set is not None else [],
-        metadata_soft_fail=metadata_soft_fail,
-        mediator_mapping_rule_id=mediator_mapping_rule_id,
-        attestation_statement_types=attestation_statement_types,
-        attestation_statement_formats=attestation_statement_formats,
-        attestation_public_key_algorithms=attestation_public_key_algorithms,
-        attestation_android_safety_net_max_age=attestation_android_safety_net_max_age,
-        attestation_android_safetynet_clock_skew=attestation_android_safetynet_clock_skew,
-        attestation_android_safetynet_cts_match=attestation_android_safetynet_cts_match,
-        relying_party_impersonation_group=relying_party_impersonation_group,
-        compound_all_valid=compound_all_valid,
-        timeout=timeout,
-        metadata_services=metadata_services if metadata_services is not None else [],
+    valid_id = validate_path_segment(id, "id")
+    fido2 = factory.get_access_control().fido2_config
+    current = fido2.get_relying_party(valid_id)
+    if not current.success:
+        return current
+
+    current_data: dict[str, Any] = current.json or {}
+    fido_options = current_data.get("fidoServerOptions") or {}
+    attestation = fido_options.get("attestation") or {}
+    safetynet = fido_options.get("android-safetynet") or {}
+    rp_options = current_data.get("relyingPartyOptions") or {}
+
+    max_age = (
+        attestation_android_safety_net_max_age
+        if attestation_android_safety_net_max_age is not None
+        else _kwargs.get("attestation_android_safetynet_max_age")
+    )
+
+    return fido2.update_relying_party(
+        id=valid_id,
+        name=keep_existing_value(name, current_data.get("name")),
+        rp_id=keep_existing_value(rp_id, current_data.get("rpId")),
+        origins=keep_existing_value(origins, fido_options.get("origins")),
+        metadata_set=keep_existing_value(metadata_set, fido_options.get("metadataSet")),
+        metadata_soft_fail=keep_existing_value(
+            metadata_soft_fail, fido_options.get("metadataSoftFail")
+        ),
+        mediator_mapping_rule_id=keep_existing_value(
+            mediator_mapping_rule_id, fido_options.get("mediatorMappingRuleId")
+        ),
+        attestation_statement_types=keep_existing_value(
+            attestation_statement_types, attestation.get("statementTypes")
+        ),
+        attestation_statement_formats=keep_existing_value(
+            attestation_statement_formats, attestation.get("statementFormats")
+        ),
+        attestation_public_key_algorithms=keep_existing_value(
+            attestation_public_key_algorithms, attestation.get("publicKeyAlgorithms")
+        ),
+        attestation_android_safety_net_max_age=keep_existing_value(
+            max_age, safetynet.get("attestationMaxAge")
+        ),
+        attestation_android_safetynet_clock_skew=keep_existing_value(
+            attestation_android_safetynet_clock_skew, safetynet.get("clockSkew")
+        ),
+        attestation_android_safetynet_cts_match=keep_existing_value(
+            attestation_android_safetynet_cts_match, safetynet.get("ctsProfileMatch")
+        ),
+        relying_party_impersonation_group=keep_existing_value(
+            relying_party_impersonation_group, rp_options.get("impersonationGroup")
+        ),
+        compound_all_valid=keep_existing_value(
+            compound_all_valid, attestation.get("compoundAttestationAllValid")
+        ),
+        timeout=keep_existing_value(timeout, fido_options.get("timeout")),
+        metadata_services=keep_existing_value(
+            metadata_services, fido_options.get("metadataServices")
+        ),
     )
 
 
@@ -2778,9 +2819,9 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="metadata_soft_fail",
-                type="bool",
+                type="bool | None",
                 required=False,
-                default=True,
+                default=None,
                 description="If True, registration continues even when metadata cannot be found",
             ),
             OperationParam(
