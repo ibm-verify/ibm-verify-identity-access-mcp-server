@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -245,9 +246,10 @@ async def test_list_mapping_rules_omits_content() -> None:
     with patch("pyivia.Factory", return_value=mock_factory):
         res = await ivia_execute(ctx, "list_mapping_rules", host="10.0.0.1", password="secret")
         assert res.startswith("Success: ")
-        assert "rule_one" in res
-        assert "rule_two" in res
-        assert "content" not in res
+        rules = json.loads(res.removeprefix("Success: "))
+        assert [r["name"] for r in rules] == ["rule_one", "rule_two"]
+        for rule in rules:
+            assert "content" not in rule
         assert "SECRET_JS" not in res
 
 
