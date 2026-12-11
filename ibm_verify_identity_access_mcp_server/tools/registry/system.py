@@ -682,7 +682,7 @@ def _load_ssl_signer_cert(
     return factory.get_system_settings().ssl_certificates.load_signer(
         validate_path_segment(kdb_id, "kdb_id"),
         server=server,
-        port=int(port) if port else None,
+        port=_parse_optional_int(port, "port"),
         label=label,
     )
 
@@ -723,9 +723,9 @@ def _create_ssl_self_signed_cert(
         kdb=validate_path_segment(kdb, "kdb"),
         label=label,
         dn=dn,
-        expire=int(expire) if expire else None,
+        expire=_parse_optional_int(expire, "expire"),
         default=default,
-        size=int(size) if size else None,
+        size=_parse_optional_int(size, "size"),
         signature_algorithm=signature_algorithm,
     )
 
@@ -889,7 +889,7 @@ def _create_ssl_cert_request(
         kdb=validate_path_segment(kdb, "kdb"),
         label=label,
         dn=dn,
-        size=int(size) if size else None,
+        size=_parse_optional_int(size, "size"),
         signature_algorithm=signature_algorithm,
     )
 
