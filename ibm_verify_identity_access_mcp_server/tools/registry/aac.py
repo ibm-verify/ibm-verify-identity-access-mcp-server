@@ -257,16 +257,24 @@ def _update_authn_policy(
     policy: str | None = None,
     uri: str | None = None,
     description: str | None = None,
-    enabled: bool = True,
+    enabled: bool | None = None,
     **_kwargs: Any,
 ) -> Any:
-    return factory.get_access_control().authentication.update_policy(
-        id=validate_path_segment(policy_id, "policy_id"),
-        name=name,
-        policy=policy,
-        uri=uri,
-        description=description,
-        enabled=enabled,
+    valid_id = validate_path_segment(policy_id, "policy_id")
+    auth = factory.get_access_control().authentication
+    current = auth.get_policy(id=valid_id)
+    if not current.success:
+        return current
+    if not isinstance(current.json, dict):
+        raise ValueError(f"Unexpected response when reading authentication policy '{valid_id}'.")
+
+    return auth.update_policy(
+        id=valid_id,
+        name=keep_existing_value(name, current.json.get("name")),
+        policy=keep_existing_value(policy, current.json.get("policy")),
+        uri=keep_existing_value(uri, current.json.get("uri")),
+        description=keep_existing_value(description, current.json.get("description")),
+        enabled=keep_existing_value(enabled, current.json.get("enabled")),
     )
 
 
@@ -1720,10 +1728,10 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="enabled",
-                type="bool",
+                type="bool | None",
                 required=False,
-                default=True,
-                description="Whether the policy is enabled (default: True)",
+                default=None,
+                description="Whether the policy is enabled. If omitted, the current value is kept",
             ),
         ],
         pyivia_call=_update_authn_policy,

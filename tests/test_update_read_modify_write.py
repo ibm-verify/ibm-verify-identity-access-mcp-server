@@ -1,4 +1,4 @@
-"""Unit tests for the read-modify-write wrappers: static route, DNS and date/time."""
+"""Unit tests for the read-modify-write wrappers: static route, DNS, date/time, authn policy."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ibm_verify_identity_access_mcp_server.tools.registry import system
+from ibm_verify_identity_access_mcp_server.tools.registry import aac, system
 
 ROUTE_UUID = "route-1"
 
@@ -291,3 +291,86 @@ def test_update_date_time_unexpected_payload_raises() -> None:
         system._update_date_time(factory, date_time="2026-02-02 11:00:00")
 
     _settings(factory).date_time.update.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# AAC authentication policy
+# ---------------------------------------------------------------------------
+
+POLICY_ID = "12"
+
+
+def _policy(**overrides: Any) -> dict[str, Any]:
+    policy: dict[str, Any] = {
+        "id": POLICY_ID,
+        "name": "old-name",
+        "policy": "<Policy/>",
+        "uri": "urn:old",
+        "description": "old description",
+        "enabled": False,
+    }
+    policy.update(overrides)
+    return policy
+
+
+def _authn_factory(payload: Any, success: bool = True) -> MagicMock:
+    factory = MagicMock()
+    factory.get_access_control.return_value.authentication.get_policy.return_value = _response(
+        payload, success
+    )
+    return factory
+
+
+def _authn(factory: MagicMock) -> MagicMock:
+    return factory.get_access_control.return_value.authentication
+
+
+def test_update_authn_policy_preserves_disabled_state_and_unsupplied_values() -> None:
+    factory = _authn_factory(_policy())
+
+    aac._update_authn_policy(factory, policy_id=POLICY_ID, description="new description")
+
+    _authn(factory).get_policy.assert_called_once_with(id=POLICY_ID)
+    assert _authn(factory).update_policy.call_args.kwargs == {
+        "id": POLICY_ID,
+        "name": "old-name",
+        "policy": "<Policy/>",
+        "uri": "urn:old",
+        "description": "new description",
+        "enabled": False,
+    }
+
+
+def test_update_authn_policy_explicit_values_override() -> None:
+    factory = _authn_factory(_policy())
+
+    aac._update_authn_policy(
+        factory, policy_id=POLICY_ID, name="n", policy="<P/>", uri="u", description="", enabled=True
+    )
+
+    assert _authn(factory).update_policy.call_args.kwargs == {
+        "id": POLICY_ID,
+        "name": "n",
+        "policy": "<P/>",
+        "uri": "u",
+        "description": "",
+        "enabled": True,
+    }
+
+
+def test_update_authn_policy_read_failure_is_returned() -> None:
+    factory = _authn_factory(None, success=False)
+
+    result = aac._update_authn_policy(factory, policy_id=POLICY_ID, description="x")
+
+    assert result is _authn(factory).get_policy.return_value
+    _authn(factory).update_policy.assert_not_called()
+
+
+def test_update_authn_policy_unexpected_payload_raises() -> None:
+    factory = _authn_factory([])
+
+    with pytest.raises(ValueError, match="Unexpected response"):
+        aac._update_authn_policy(factory, policy_id=POLICY_ID, description="x")
+
+    _authn(factory).update_policy.assert_not_called()
