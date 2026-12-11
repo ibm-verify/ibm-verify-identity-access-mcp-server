@@ -1083,8 +1083,14 @@ OPERATIONS: list[Operation] = [
         ],
         pyivia_call=_update_date_time,
         confirmation_message=(
-            "This will update the date and time settings on the IVIA appliance. "
-            "Do you want to proceed?"
+            "This will set the appliance clock to '{date_time}' (local time) with these "
+            "settings: time zone '{time_zone}', NTP enabled '{enable_ntp}', NTP servers "
+            "'{ntp_servers}'. Settings shown as '(not supplied)' keep their current values. "
+            "WARNING: an incorrect date, time or time zone can break certificate validation, "
+            "token and session expiry, one-time passwords, clustering and log correlation, and "
+            "can make the appliance unreachable (lockout risk). "
+            "Verify date_time is the correct local time for the time zone. "
+            "A deploy will be required. Do you want to proceed?"
         ),
         pending_changes=True,
     ),
@@ -1238,9 +1244,15 @@ OPERATIONS: list[Operation] = [
         ],
         pyivia_call=_update_dns,
         confirmation_message=(
-            "This will update the DNS configuration on the IVIA appliance. "
-            "Incorrect DNS settings may disrupt network connectivity. "
-            "A deploy will be required for the change to take effect. Do you want to proceed?"
+            "This will update the DNS configuration with: auto-configure via DHCP '{auto}', "
+            "DHCP interface '{auto_from_interface}', primary server '{primary_server}', "
+            "secondary server '{secondary_server}', tertiary server '{tertiary_server}', "
+            "search domains '{search_domains}'. Settings shown as '(not supplied)' keep their "
+            "current values. "
+            "WARNING: incorrect DNS settings can break name resolution for the appliance and "
+            "its connections to registries, federated partners and other services, and can "
+            "make the appliance unreachable (lockout risk). "
+            "A deploy will be required. Do you want to proceed?"
         ),
         pending_changes=True,
     ),
@@ -2468,7 +2480,13 @@ OPERATIONS: list[Operation] = [
         ],
         pyivia_call=_update_static_route,
         confirmation_message=(
-            "This will update static route '{route_uuid}'. "
+            "This will update static route '{route_uuid}' with: address '{address}', "
+            "mask or prefix '{mask_or_prefix}', gateway '{gateway}', interface "
+            "'{interface_uuid}', enabled '{enabled}', metric '{metric}', table '{table}', "
+            "comment '{comment}'. Settings shown as '(not supplied)' keep their current values. "
+            "WARNING: an incorrect destination, gateway, interface or enabled state can "
+            "redirect or drop traffic, including the management traffic used to reach this "
+            "appliance, and can make it unreachable (lockout risk). "
             "A deploy will be required. Do you want to proceed?"
         ),
         pending_changes=True,
@@ -2507,6 +2525,9 @@ OPERATIONS: list[Operation] = [
         pyivia_call=_update_hostname,
         confirmation_message=(
             "This will change the appliance hostname to '{hostname}'. "
+            "WARNING: clients, certificates, cluster members and configuration that refer to "
+            "the current hostname may stop working, and the appliance can become unreachable "
+            "by name (lockout risk). "
             "A deploy will be required. Do you want to proceed?"
         ),
         pending_changes=True,

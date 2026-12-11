@@ -314,8 +314,14 @@ async def ivia_execute(
             "which modifies appliance state and cannot be undone automatically. "
             "Do you want to proceed?"
         )
+        # Declared parameters the caller did not supply are shown as "(not supplied)" so a
+        # message can reference optional parameters.
+        fmt_params = {
+            **{p.name: "(not supplied)" for p in op.parameters if p.name not in all_params},
+            **all_params,
+        }
         try:
-            confirm_msg = raw_msg.format(**all_params)
+            confirm_msg = raw_msg.format(**fmt_params)
         except (KeyError, ValueError):
             confirm_msg = raw_msg
         confirmed = await elicit_confirmation(ctx, confirm_msg)

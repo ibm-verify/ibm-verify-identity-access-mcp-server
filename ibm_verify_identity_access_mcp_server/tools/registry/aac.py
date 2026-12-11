@@ -1647,7 +1647,14 @@ OPERATIONS: list[Operation] = [
         ],
         pyivia_call=_update_authn_mechanism,
         confirmation_message=(
-            "This will update the authentication mechanism. "
+            "This will update authentication mechanism '{mechanism_id}' with: name '{name}', "
+            "URI '{uri}', type ID '{type_id}', description '{description}'. "
+            "Settings shown as '(not supplied)' are omitted from the update request, so the "
+            "appliance may clear or reject them rather than keep the current values. "
+            "Supplied properties and attributes replace the existing ones. "
+            "WARNING: an incorrect URI, type, property or attribute can break the "
+            "authentication policies that use this mechanism and prevent users, or "
+            "administrators, from signing in (lockout risk). "
             "A deploy will be required. Do you want to proceed?"
         ),
         pending_changes=True,
