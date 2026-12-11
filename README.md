@@ -10,12 +10,12 @@ The server enables AI assistants and other MCP clients to perform administrative
 
 ## Features
 
-- **Discoverable Architecture**: 4 high-level MCP tools exposing 82 LMI operations (39 read-only, 43 state-modifying) via an on-demand registry
+- **Discoverable Architecture**: 4 high-level MCP tools exposing 156 LMI operations (86 read-only, 70 state-modifying) in 25 categories via an on-demand registry
 - **System**: LMI and runtime status, pending changes (get, deploy, revert), date and time, network interfaces, static routes, DNS, hostname and hosts file, LMI users and groups, FIPS mode (read-only) and fixpacks, licensing, advanced tuning parameters, snapshots, SSL certificate databases and certificates, and file downloads
 - **WebSEAL Reverse Proxy**: Web runtime status, configuration and unconfiguration, runtime configuration file entries, and reverse proxy instances (list, create, restart, delete)
-- **AAC**: Mapping rules (list, get, create, update, delete)
+- **Advanced Access Control (AAC)**: Mapping rules (list, get, create, update, delete), authentication mechanisms and policies, API protection definitions and clients, FIDO2 (relying parties, metadata, metadata services, mediators and registrations), server connections (LDAP, JDBC, SMTP, web service, Cloud Identity and runtime), runtime parameters, advanced configuration properties, template files, and read-only access to access control policies, attributes, PIPs, risk profiles, push notification providers and SCIM configuration
 - **Logging & Diagnostics**: Application logs, remote syslog servers, and runtime trace specifications
-- **Planned**: Further WebSEAL (junctions, rate limiting, API Access Control), AAC (API protection, authentication) and Federation & STS operations will be added in later changesets
+- **Planned**: Further WebSEAL (junctions, rate limiting, API Access Control) and Federation & STS operations will be added in later changesets
 - **Safety Confirmations**: MCP elicitation confirmation required before any state-modifying operation executes; opt out with `--skip-confirmation`
 - **Read-only Mode**: State-modifying operations are hidden from discovery and blocked by default; opt in with `--enable-environment-modifications`
 - **Local File Operations**: Download files and snapshots from the appliance, and upload snapshots, fixpacks, SSL databases and certificates to it; opt in with `--enable-local-file-operations <directory>`. All file access is restricted to that directory.
@@ -237,7 +237,7 @@ Credentials are never logged or stored.
 
 ### Pending changes
 
-Many configuration operations stage a change on the appliance that only takes effect after it is deployed. When such an operation succeeds, the response ends with `There are pending changes that must be deployed to take effect.` Run `get_pending_changes` to review the staged changes, `deploy_pending_changes` to apply them, or `revert_pending_changes` to discard them. 24 operations are flagged this way, including network, DNS, date and time, hosts file, advanced tuning and all SSL certificate write operations.
+Many configuration operations stage a change on the appliance that only takes effect after it is deployed. When such an operation succeeds, the response ends with `There are pending changes that must be deployed to take effect.` Run `get_pending_changes` to review the staged changes, `deploy_pending_changes` to apply them, or `revert_pending_changes` to discard them. 51 operations are flagged this way, including network, DNS, date and time, hosts file, advanced tuning and all SSL certificate write operations.
 
 ## Project Structure
 
@@ -250,8 +250,13 @@ ibm-verify-identity-access-mcp-server/
 │   ├── test_discovery_execute.py # Discovery, execute, and tool registration tests
 │   ├── test_path_safety.py      # Local/remote path validation and safe file write tests
 │   ├── test_path_segments.py    # URL path-segment validation and SSL pending-changes flags
+│   ├── test_create_network_interface.py # Behaviour of create_network_interface
 │   ├── test_update_network_interface.py # Read-modify-write behaviour of update_network_interface
-│   └── test_update_read_modify_write.py # Read-modify-write behaviour of static route, DNS and date/time updates
+│   ├── test_update_read_modify_write.py # Read-modify-write behaviour of static route, DNS and date/time updates
+│   ├── test_update_advanced_config_property.py # Behaviour of update_advanced_config_property
+│   ├── test_update_api_protection_definition.py # Read-modify-write behaviour of update_api_protection_definition
+│   ├── test_update_authn_mechanism.py # Behaviour of update_authn_mechanism
+│   └── test_update_fido2_relying_party.py # Read-modify-write behaviour of update_fido2_relying_party
 ├── ibm_verify_identity_access_mcp_server/
 │   ├── server.py                # MCP server logic and tool registration (4 tools)
 │   ├── tools/
@@ -259,13 +264,13 @@ ibm-verify-identity-access-mcp-server/
 │   │   ├── utils.py             # build_response(), elicit_confirmation(), path validation and safe file write helpers
 │   │   ├── discovery.py         # ivia_discover, ivia_list_categories, ivia_get_operation_details
 │   │   ├── execute.py           # ivia_execute tool
-│   │   └── registry/            # Static operation registry (82 operations)
+│   │   └── registry/            # Static operation registry (156 operations)
 │   │       ├── _models.py       # Registry dataclasses and shared parameter definitions
 │   │       ├── __init__.py      # Registry assembly, shared parameter exports, and lookup helpers
-│   │       ├── system.py        # System operation descriptors
-│   │       ├── web.py           # WebSEAL operation descriptors
-│   │       ├── aac.py           # AAC operation descriptors
-│   │       └── logging.py       # Logging & diagnostics operation descriptors
+│   │       ├── system.py        # System operation descriptors (62)
+│   │       ├── web.py           # WebSEAL operation descriptors (8)
+│   │       ├── aac.py           # AAC operation descriptors (78)
+│   │       └── logging.py       # Logging & diagnostics operation descriptors (8)
 ```
 
 ## Development
