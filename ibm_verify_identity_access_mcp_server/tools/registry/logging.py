@@ -18,7 +18,10 @@ from ibm_verify_identity_access_mcp_server.tools.registry._models import (
     OperationParam,
     _StaticResult,
 )
-from ibm_verify_identity_access_mcp_server.tools.utils import validate_remote_path
+from ibm_verify_identity_access_mcp_server.tools.utils import (
+    validate_path_segment,
+    validate_remote_path,
+)
 
 __all__ = ["OPERATIONS"]
 
@@ -102,12 +105,12 @@ def _get_application_log(
 
 def _clear_application_log(factory: FactoryProtocol, path: str = "", **_kwargs: Any) -> Any:
     diag = factory.get_analysis_diagnostics()
-    return diag.application_log.clear_application_logs([path])
+    return diag.application_log.clear_application_logs([validate_remote_path(path, "path")])
 
 
 def _delete_application_log(factory: FactoryProtocol, path: str = "", **_kwargs: Any) -> Any:
     diag = factory.get_analysis_diagnostics()
-    return diag.application_log.delete_application_logs([path])
+    return diag.application_log.delete_application_logs([validate_remote_path(path, "path")])
 
 
 def _list_remote_syslog(factory: FactoryProtocol, **_kwargs: Any) -> Any:
@@ -161,7 +164,7 @@ def _update_remote_syslog_policy(
 ) -> Any:
     diag = factory.get_analysis_diagnostics()
     return diag.remote_syslog.update_policy(
-        uuid=uuid,
+        uuid=validate_path_segment(uuid, "uuid"),
         server=server or None,
         port=port,
         debug=debug,

@@ -142,6 +142,9 @@ _CASES: list[tuple[Any, dict[str, Any]]] = [
     (web._get_runtime_configuration_file_entry, {"resource": "r", "stanza": BAD}),
     (web._get_runtime_configuration_file_entry, {"resource": "r", "stanza": "s", "entry": BAD}),
     (logging_registry._get_application_log, {"path": BAD}),
+    (logging_registry._clear_application_log, {"path": BAD}),
+    (logging_registry._delete_application_log, {"path": BAD}),
+    (logging_registry._update_remote_syslog_policy, {"uuid": BAD}),
 ]
 
 
