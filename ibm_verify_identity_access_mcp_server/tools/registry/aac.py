@@ -54,15 +54,44 @@ def _list_advanced_config_properties(
 def _update_advanced_config_property(
     factory: FactoryProtocol,
     property_id: str = "",
-    value: str = "",
+    value: str | None = None,
     sensitive: bool | None = None,
     **_kwargs: Any,
 ) -> Any:
-    # The appliance requires "sensitive" on every PUT, and pyivia omits it when it is None.
-    return factory.get_access_control().advanced_config.update_property(
-        validate_path_segment(property_id, "property_id"),
-        value=value,
-        sensitive=bool(sensitive),
+    """Update an AAC advanced configuration property, preserving unsupplied values.
+
+    The appliance requires "sensitive" on every PUT. If omitted, the existing sensitive
+    flag is preserved via read-modify-write to avoid silently un-flagging sensitive properties.
+
+    Raises:
+        ValueError: If the property is not found or the response is invalid.
+    """
+    valid_id = validate_path_segment(property_id, "property_id")
+    adv_cfg = factory.get_access_control().advanced_config
+    listing = adv_cfg.list_properties()
+    if not listing.success:
+        return listing
+    if not isinstance(listing.json, list):
+        raise ValueError("Unexpected response when reading advanced configuration properties.")
+
+    current: dict[str, Any] | None = next(
+        (
+            p
+            for p in listing.json
+            if isinstance(p, dict) and (str(p.get("id")) == valid_id or p.get("key") == valid_id)
+        ),
+        None,
+    )
+    if current is None:
+        raise ValueError(f"Advanced configuration property '{property_id}' was not found.")
+
+    new_value = keep_existing_value(value, current.get("value"))
+    new_sensitive = keep_existing_value(sensitive, current.get("sensitive"))
+
+    return adv_cfg.update_property(
+        valid_id,
+        value=new_value,
+        sensitive=bool(new_sensitive),
     )
 
 
@@ -1252,10 +1281,10 @@ OPERATIONS: list[Operation] = [
                 name="sensitive",
                 type="bool | None",
                 required=False,
-                default=False,
+                default=None,
                 description=(
-                    "Set to True to obfuscate the value from logs and audit records "
-                    "(default: False)"
+                    "Set to True to obfuscate the value from logs and audit records, "
+                    "or False to disable obfuscation (omitted: preserve current setting)"
                 ),
             ),
         ],
