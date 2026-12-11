@@ -376,8 +376,8 @@ def test_create_fido2_relying_party_required_params() -> None:
     required_names = {
         p.name for p in op.parameters if p.required and p.name not in {"host", "password"}
     }
-    # Determined by the smoke test (smoketest_fido_rp.sh): the appliance rejects a request
-    # without these.
+    # Determined by testing against a live appliance: it rejects a create request without
+    # these.
     assert required_names == {
         "name",
         "rp_id",
@@ -398,8 +398,8 @@ def test_update_fido2_relying_party_required_params() -> None:
     required_names = {
         p.name for p in op.parameters if p.required and p.name not in {"host", "password"}
     }
-    # Determined by the smoke test (smoketest_update_fido2_relying_party_params.sh): the
-    # appliance rejects an update without these (the update replaces the whole resource).
+    # Determined by testing against a live appliance: it rejects an update without these
+    # (the update replaces the whole resource).
     assert required_names == {
         "id",
         "name",
