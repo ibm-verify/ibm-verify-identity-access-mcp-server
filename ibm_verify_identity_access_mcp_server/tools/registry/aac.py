@@ -518,10 +518,14 @@ def _create_api_protection_definition(
     )
 
 
+# Read-only fields returned by GET /iam/access/v8/definitions/{id} that must not be sent back.
+_API_PROTECTION_DEFINITION_READ_ONLY_FIELDS = ("id", "lastmodified", "datecreated", "mappingRules")
+
+
 def _update_api_protection_definition(
     factory: FactoryProtocol,
     definition_id: str = "",
-    name: str = "",
+    name: str | None = None,
     grant_types: list | None = None,
     tcm_behavior: str | None = None,
     description: str | None = None,
@@ -539,49 +543,98 @@ def _update_api_protection_definition(
     pin_policy_enabled: bool | None = None,
     pin_length: int | None = None,
     token_char_set: str | None = None,
-    oidc_enabled: bool = False,
+    oidc_enabled: bool | None = None,
     iss: str | None = None,
     poc: str | None = None,
     lifetime: int | None = None,
     alg: str | None = None,
     db: str | None = None,
     cert: str | None = None,
-    enc_enabled: bool = False,
+    enc_enabled: bool | None = None,
     enc_alg: str | None = None,
     enc_enc: str | None = None,
     **_kwargs: Any,
 ) -> Any:
-    return factory.get_access_control().api_protection.update_definition(
-        validate_path_segment(definition_id, "definition_id"),
-        name=name,
-        grant_types=grant_types,
-        tcm_behavior=tcm_behavior,
-        description=description,
-        access_policy_id=access_policy_id,
-        access_token_lifetime=access_token_lifetime,
-        access_token_length=access_token_length,
-        enforce_single_use_authorization_grant=enforce_single_use_authorization_grant,
-        authorization_code_lifetime=authorization_code_lifetime,
-        authorization_code_length=authorization_code_length,
-        issue_refresh_token=issue_refresh_token,
-        refresh_token_length=refresh_token_length,
-        max_authorization_grant_lifetime=max_authorization_grant_lifetime,
-        enforce_single_access_token_per_grant=enforce_single_access_token_per_grant,
-        enable_multiple_refresh_tokens_for_fault_tolerance=enable_multiple_refresh_tokens_for_fault_tolerance,
-        pin_policy_enabled=pin_policy_enabled,
-        pin_length=pin_length,
-        token_char_set=token_char_set,
-        oidc_enabled=oidc_enabled,
-        iss=iss,
-        poc=poc,
-        lifetime=lifetime,
-        alg=alg,
-        db=db,
-        cert=cert,
-        enc_enabled=enc_enabled,
-        enc_alg=enc_alg,
-        enc_enc=enc_enc,
-    )
+    """Update an API protection definition, preserving unsupplied values.
+
+    The appliance replaces the whole definition on PUT and rejects bodies that drop
+    settings such as ``hashSecrets``. pyivia's ``update_definition()`` cannot send those
+    settings, so the current definition is read, the supplied values are merged into it and
+    the complete body is sent with the REST client.
+
+    Raises:
+        ValueError: If the identifier is unsafe or the appliance returns an unexpected payload.
+    """
+    valid_id = validate_path_segment(definition_id, "definition_id")
+    client = factory.get_access_control().api_protection._client
+    endpoint = f"/iam/access/v8/definitions/{valid_id}"
+
+    current = client.get_json(endpoint)
+    current.success = current.status_code == 200
+    if not current.success:
+        return current
+    if not isinstance(current.json, dict):
+        raise ValueError(
+            f"Unexpected response when reading API protection definition '{valid_id}'."
+        )
+
+    body: dict[str, Any] = {
+        k: v
+        for k, v in current.json.items()
+        if k not in _API_PROTECTION_DEFINITION_READ_ONLY_FIELDS
+    }
+    overrides = {
+        "name": name,
+        "grantTypes": grant_types,
+        "tcmBehavior": tcm_behavior,
+        "description": description,
+        "accessPolicyId": access_policy_id,
+        "accessTokenLifetime": access_token_lifetime,
+        "accessTokenLength": access_token_length,
+        "enforceSingleUseAuthorizationGrant": enforce_single_use_authorization_grant,
+        "authorizationCodeLifetime": authorization_code_lifetime,
+        "authorizationCodeLength": authorization_code_length,
+        "issueRefreshToken": issue_refresh_token,
+        "refreshTokenLength": refresh_token_length,
+        "maxAuthorizationGrantLifetime": max_authorization_grant_lifetime,
+        "enforceSingleAccessTokenPerGrant": enforce_single_access_token_per_grant,
+        "enableMultipleRefreshTokensForFaultTolerance": (
+            enable_multiple_refresh_tokens_for_fault_tolerance
+        ),
+        "pinPolicyEnabled": pin_policy_enabled,
+        "pinLength": pin_length,
+        "tokenCharSet": token_char_set,
+    }
+    for key, value in overrides.items():
+        merged = keep_existing_value(value, body.get(key))
+        if merged is not None:
+            body[key] = merged
+
+    oidc: dict[str, Any] = dict(body.get("oidc") or {})
+    oidc_overrides = {
+        "enabled": oidc_enabled,
+        "iss": iss,
+        "poc": poc,
+        "lifetime": lifetime,
+        "alg": alg,
+        "db": db,
+        "cert": cert,
+    }
+    for key, value in oidc_overrides.items():
+        if value is not None:
+            oidc[key] = value
+    enc: dict[str, Any] = dict(oidc.get("enc") or {})
+    for key, value in {"enabled": enc_enabled, "alg": enc_alg, "enc": enc_enc}.items():
+        if value is not None:
+            enc[key] = value
+    if enc:
+        oidc["enc"] = enc
+    if oidc:
+        body["oidc"] = oidc
+
+    response = client.put_json(endpoint, body)
+    response.success = response.status_code == 204
+    return response
 
 
 # ---- Attributes / matchers ----
@@ -2311,8 +2364,10 @@ OPERATIONS: list[Operation] = [
         name="update_api_protection_definition",
         description=(
             "Update an existing OAuth/OIDC API protection definition. "
-            "The full configuration must be supplied; missing optional fields revert to defaults. "
-            "To remove a grant type, include only the desired grant types in grant_types."
+            "The current definition is read first and only the supplied parameters are changed; "
+            "all other settings keep their current values. "
+            "grant_types replaces the whole list, so to remove a grant type supply only the "
+            "grant types to keep."
         ),
         category="AAC / API Protection",
         tags=["aac", "oauth", "oidc", "api", "definition", "protection", "update"],
@@ -2328,18 +2383,22 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="name",
-                type="str",
-                required=True,
+                type="str | None",
+                required=False,
                 default=None,
-                description="The name of the definition; must match the existing name (cannot be changed)",
+                description=(
+                    "The name of the definition; it cannot be changed, so omit it or supply "
+                    "the existing name (optional)"
+                ),
             ),
             OperationParam(
                 name="grant_types",
-                type="list",
-                required=True,
+                type="list | None",
+                required=False,
                 default=None,
                 description=(
-                    "Complete list of supported grant types after the update. "
+                    "Complete list of supported grant types after the update; omit to keep the "
+                    "current list. "
                     "Valid values: AUTHORIZATION_CODE, RESOURCE_OWNER_PASSWORD_CREDENTIALS, "
                     "CLIENT_CREDENTIALS, IMPLICIT_GRANT, SAML_BEARER, JWT_BEARER, DEVICE"
                 ),
@@ -2461,10 +2520,10 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="oidc_enabled",
-                type="bool",
+                type="bool | None",
                 required=False,
                 default=None,
-                description="Enable OpenID Connect for this definition (optional, default false)",
+                description="Enable OpenID Connect for this definition (optional)",
             ),
             OperationParam(
                 name="iss",
@@ -2510,10 +2569,10 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="enc_enabled",
-                type="bool",
+                type="bool | None",
                 required=False,
                 default=None,
-                description="Enable JWT encryption for OIDC id_tokens (optional, default false)",
+                description="Enable JWT encryption for OIDC id_tokens (optional)",
             ),
             OperationParam(
                 name="enc_alg",
@@ -2532,7 +2591,7 @@ OPERATIONS: list[Operation] = [
         ],
         pyivia_call=_update_api_protection_definition,
         confirmation_message=(
-            "This will update API protection definition ID '{definition_id}' ('{name}'). "
+            "This will update API protection definition ID '{definition_id}'. "
             "A pending change will be created that must be deployed."
         ),
         pending_changes=True,
