@@ -409,6 +409,6 @@ def test_update_fido2_relying_party_required_params() -> None:
         "attestation_statement_types",
         "attestation_statement_formats",
         "attestation_public_key_algorithms",
-        "attestation_android_safety_net_max_age",
+        "attestation_android_safetynet_max_age",
         "attestation_android_safetynet_clock_skew",
     }

@@ -772,7 +772,7 @@ def _update_fido2_relying_party(
     attestation_statement_types: list | None = None,
     attestation_statement_formats: list | None = None,
     attestation_public_key_algorithms: list | None = None,
-    attestation_android_safety_net_max_age: int | None = None,
+    attestation_android_safetynet_max_age: int | None = None,
     attestation_android_safetynet_clock_skew: int | None = None,
     attestation_android_safetynet_cts_match: bool | None = None,
     relying_party_impersonation_group: str | None = None,
@@ -792,12 +792,6 @@ def _update_fido2_relying_party(
     attestation = fido_options.get("attestation") or {}
     safetynet = fido_options.get("android-safetynet") or {}
     rp_options = current_data.get("relyingPartyOptions") or {}
-
-    max_age = (
-        attestation_android_safety_net_max_age
-        if attestation_android_safety_net_max_age is not None
-        else _kwargs.get("attestation_android_safetynet_max_age")
-    )
 
     return fido2.update_relying_party(
         id=valid_id,
@@ -820,8 +814,9 @@ def _update_fido2_relying_party(
         attestation_public_key_algorithms=keep_existing_value(
             attestation_public_key_algorithms, attestation.get("publicKeyAlgorithms")
         ),
+        # pyivia spells this keyword argument "safety_net".
         attestation_android_safety_net_max_age=keep_existing_value(
-            max_age, safetynet.get("attestationMaxAge")
+            attestation_android_safetynet_max_age, safetynet.get("attestationMaxAge")
         ),
         attestation_android_safetynet_clock_skew=keep_existing_value(
             attestation_android_safetynet_clock_skew, safetynet.get("clockSkew")
@@ -2956,7 +2951,7 @@ OPERATIONS: list[Operation] = [
                 description="Supported public-key algorithms",
             ),
             OperationParam(
-                name="attestation_android_safety_net_max_age",
+                name="attestation_android_safetynet_max_age",
                 type="int",
                 required=True,
                 default=None,

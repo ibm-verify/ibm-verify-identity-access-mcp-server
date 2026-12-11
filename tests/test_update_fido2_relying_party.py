@@ -134,6 +134,15 @@ def test_update_fido2_relying_party_explicit_values_override() -> None:
     assert kwargs["metadata_soft_fail"] is False
 
 
+def test_update_fido2_relying_party_safetynet_max_age_maps_to_pyivia_name() -> None:
+    factory = _factory()
+
+    aac._update_fido2_relying_party(factory, id=RP_ID, attestation_android_safetynet_max_age=1234)
+
+    kwargs = _fido2_config(factory).update_relying_party.call_args.kwargs
+    assert kwargs["attestation_android_safety_net_max_age"] == 1234
+
+
 def test_update_fido2_relying_party_read_failure_is_returned() -> None:
     factory = _factory(success=False)
 
