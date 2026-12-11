@@ -10,12 +10,10 @@ import pytest
 from ibm_verify_identity_access_mcp_server.tools import config as _config
 from ibm_verify_identity_access_mcp_server.tools.registry import (
     aac,
+    diagnostics,
     get_operation,
     system,
     web,
-)
-from ibm_verify_identity_access_mcp_server.tools.registry import (
-    logging as logging_registry,
 )
 from ibm_verify_identity_access_mcp_server.tools.utils import (
     validate_path_segment,
@@ -141,10 +139,10 @@ _CASES: list[tuple[Any, dict[str, Any]]] = [
     (web._get_runtime_configuration_file_entry, {"resource": BAD, "stanza": "s"}),
     (web._get_runtime_configuration_file_entry, {"resource": "r", "stanza": BAD}),
     (web._get_runtime_configuration_file_entry, {"resource": "r", "stanza": "s", "entry": BAD}),
-    (logging_registry._get_application_log, {"path": BAD}),
-    (logging_registry._clear_application_log, {"path": BAD}),
-    (logging_registry._delete_application_log, {"path": BAD}),
-    (logging_registry._update_remote_syslog_policy, {"uuid": BAD}),
+    (diagnostics._get_application_log, {"path": BAD}),
+    (diagnostics._clear_application_log, {"path": BAD}),
+    (diagnostics._delete_application_log, {"path": BAD}),
+    (diagnostics._update_remote_syslog_policy, {"uuid": BAD}),
 ]
 
 

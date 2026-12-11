@@ -270,7 +270,7 @@ ibm-verify-identity-access-mcp-server/
 │   │       ├── system.py        # System operation descriptors (62)
 │   │       ├── web.py           # WebSEAL operation descriptors (8)
 │   │       ├── aac.py           # AAC operation descriptors (78)
-│   │       └── logging.py       # Logging & diagnostics operation descriptors (8)
+│   │       └── diagnostics.py   # Logging & diagnostics operation descriptors (8)
 ```
 
 ## Development

@@ -19,11 +19,9 @@ from __future__ import annotations
 
 from ibm_verify_identity_access_mcp_server.tools.registry import (
     aac,
+    diagnostics,
     system,
     web,
-)
-from ibm_verify_identity_access_mcp_server.tools.registry import (
-    logging as logging_registry,
 )
 
 # Re-export the dataclasses so callers can do:
@@ -60,7 +58,7 @@ __all__ = [
 # ---------------------------------------------------------------------------
 
 OPERATIONS: list[Operation] = (
-    system.OPERATIONS + web.OPERATIONS + aac.OPERATIONS + logging_registry.OPERATIONS
+    system.OPERATIONS + web.OPERATIONS + aac.OPERATIONS + diagnostics.OPERATIONS
 )
 
 

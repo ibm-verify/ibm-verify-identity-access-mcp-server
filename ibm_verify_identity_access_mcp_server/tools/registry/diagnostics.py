@@ -26,7 +26,7 @@ from ibm_verify_identity_access_mcp_server.tools.utils import (
 __all__ = ["OPERATIONS"]
 
 # ---------------------------------------------------------------------------
-# Static trace spec list (mirrored from tools/logging.py)
+# Static trace spec list
 # ---------------------------------------------------------------------------
 _RUNTIME_TRACE_SPECS: list[dict] = [
     {"spec": "com.ibm.sec.authz.*", "description": "IBM Security authorization framework"},
