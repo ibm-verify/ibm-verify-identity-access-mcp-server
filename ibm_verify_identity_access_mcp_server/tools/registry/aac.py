@@ -2924,24 +2924,24 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="name",
-                type="str",
-                required=True,
+                type="str | None",
+                required=False,
                 default=None,
-                description="Display name of the relying party",
+                description="Display name of the relying party; omit to keep the current value",
             ),
             OperationParam(
                 name="rp_id",
-                type="str",
-                required=True,
+                type="str | None",
+                required=False,
                 default=None,
-                description="Domain for the relying party",
+                description="Domain for the relying party; omit to keep the current value",
             ),
             OperationParam(
                 name="origins",
-                type="list",
-                required=True,
+                type="list | None",
+                required=False,
                 default=None,
-                description="Allowed origin URIs",
+                description="Allowed origin URIs; omit to keep the current list",
             ),
             OperationParam(
                 name="metadata_set",
@@ -2966,38 +2966,44 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="attestation_statement_types",
-                type="list",
-                required=True,
+                type="list | None",
+                required=False,
                 default=None,
-                description="Allowed attestation statement types",
+                description="Allowed attestation statement types; omit to keep the current list",
             ),
             OperationParam(
                 name="attestation_statement_formats",
-                type="list",
-                required=True,
+                type="list | None",
+                required=False,
                 default=None,
-                description="Allowed attestation statement formats",
+                description="Allowed attestation statement formats; omit to keep the current list",
             ),
             OperationParam(
                 name="attestation_public_key_algorithms",
-                type="list",
-                required=True,
+                type="list | None",
+                required=False,
                 default=None,
-                description="Supported public-key algorithms",
+                description="Supported public-key algorithms; omit to keep the current list",
             ),
             OperationParam(
                 name="attestation_android_safetynet_max_age",
-                type="int",
-                required=True,
+                type="int | None",
+                required=False,
                 default=None,
-                description="Max age in seconds for android-safetynet attestation",
+                description=(
+                    "Max age in seconds for android-safetynet attestation; "
+                    "omit to keep the current value"
+                ),
             ),
             OperationParam(
                 name="attestation_android_safetynet_clock_skew",
-                type="int",
-                required=True,
+                type="int | None",
+                required=False,
                 default=None,
-                description="Allowed clock skew in seconds for android-safetynet attestation",
+                description=(
+                    "Allowed clock skew in seconds for android-safetynet attestation; "
+                    "omit to keep the current value"
+                ),
             ),
             OperationParam(
                 name="attestation_android_safetynet_cts_match",
@@ -3008,10 +3014,13 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="relying_party_impersonation_group",
-                type="str",
-                required=True,
+                type="str | None",
+                required=False,
                 default=None,
-                description="Group that can perform FIDO flows on behalf of another user",
+                description=(
+                    "Group that can perform FIDO flows on behalf of another user; "
+                    "omit to keep the current value"
+                ),
             ),
             OperationParam(
                 name="compound_all_valid",

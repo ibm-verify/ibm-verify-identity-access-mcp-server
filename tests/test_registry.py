@@ -398,17 +398,6 @@ def test_update_fido2_relying_party_required_params() -> None:
     required_names = {
         p.name for p in op.parameters if p.required and p.name not in {"host", "password"}
     }
-    # Determined by testing against a live appliance: it rejects an update without these
-    # (the update replaces the whole resource).
-    assert required_names == {
-        "id",
-        "name",
-        "rp_id",
-        "origins",
-        "relying_party_impersonation_group",
-        "attestation_statement_types",
-        "attestation_statement_formats",
-        "attestation_public_key_algorithms",
-        "attestation_android_safetynet_max_age",
-        "attestation_android_safetynet_clock_skew",
-    }
+    # The appliance replaces the whole resource on update, but the wrapper reads the current
+    # configuration and preserves anything not supplied, so only the id is required.
+    assert required_names == {"id"}
