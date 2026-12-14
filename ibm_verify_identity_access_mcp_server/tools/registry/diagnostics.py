@@ -19,6 +19,7 @@ from ibm_verify_identity_access_mcp_server.tools.registry._models import (
     _StaticResult,
 )
 from ibm_verify_identity_access_mcp_server.tools.utils import (
+    keep_existing_value,
     validate_path_segment,
     validate_remote_path,
 )
@@ -150,31 +151,48 @@ def _add_remote_syslog_server(
 def _update_remote_syslog_policy(
     factory: FactoryProtocol,
     uuid: str = "",
-    server: str = "",
+    server: str | None = None,
     port: int | None = None,
     debug: bool | None = None,
-    protocol: str = "",
-    format: str = "",  # noqa: A002 - matches the operation parameter name
-    keyfile: str = "",
-    ca_certificate: str = "",
-    client_certificate: str = "",
-    permitted_peers: str = "",
+    protocol: str | None = None,
+    format: str | None = None,  # noqa: A002 - matches the operation parameter name
+    keyfile: str | None = None,
+    ca_certificate: str | None = None,
+    client_certificate: str | None = None,
+    permitted_peers: str | None = None,
     sources: list | None = None,
     **_kwargs: Any,
 ) -> Any:
-    diag = factory.get_analysis_diagnostics()
-    return diag.remote_syslog.update_policy(
-        uuid=validate_path_segment(uuid, "uuid"),
-        server=server or None,
-        port=port,
-        debug=debug,
-        protocol=protocol or None,
-        format=format or None,
-        keyfile=keyfile or None,
-        ca_certificate=ca_certificate or None,
-        client_certificate=client_certificate or None,
-        permitted_peers=permitted_peers or None,
-        sources=sources or [],
+    """Update a remote syslog forwarding policy, preserving every setting not supplied.
+
+    The appliance replaces the whole policy on PUT, so omitted settings (including the
+    log sources) are read from the current policy.
+
+    Raises:
+        ValueError: If the identifier is unsafe or the appliance returns an unexpected payload.
+    """
+    valid_uuid = validate_path_segment(uuid, "uuid")
+    remote_syslog = factory.get_analysis_diagnostics().remote_syslog
+    current = remote_syslog.get_policy(valid_uuid)
+    if not current.success:
+        return current
+    if not isinstance(current.json, dict):
+        raise ValueError(f"Unexpected response when reading remote syslog policy '{valid_uuid}'.")
+
+    return remote_syslog.update_policy(
+        uuid=valid_uuid,
+        server=keep_existing_value(server, current.json.get("server")),
+        port=keep_existing_value(port, current.json.get("port")),
+        debug=keep_existing_value(debug, current.json.get("debug")),
+        protocol=keep_existing_value(protocol, current.json.get("protocol")),
+        format=keep_existing_value(format, current.json.get("format")),
+        keyfile=keep_existing_value(keyfile, current.json.get("keyfile")),
+        ca_certificate=keep_existing_value(ca_certificate, current.json.get("ca_certificate")),
+        client_certificate=keep_existing_value(
+            client_certificate, current.json.get("client_certificate")
+        ),
+        permitted_peers=keep_existing_value(permitted_peers, current.json.get("permitted_peers")),
+        sources=keep_existing_value(sources, current.json.get("sources")) or [],
     )
 
 
@@ -532,7 +550,8 @@ OPERATIONS: list[Operation] = [
         ],
         pyivia_call=_update_remote_syslog_policy,
         confirmation_message=(
-            "This will update the remote syslog forwarding policy '{uuid}'. Do you want to proceed?"
+            "This will update the remote syslog forwarding policy '{uuid}'. Settings that are not "
+            "supplied keep their current values. Do you want to proceed?"
         ),
     ),
 ]

@@ -248,13 +248,38 @@ def _create_advanced_tuning_parameter(
 def _update_advanced_tuning_parameter(
     factory: FactoryProtocol,
     atp_id: str = "",
-    key: str = "",
-    value: str = "",
+    key: str | None = None,
+    value: str | None = None,
     comment: str | None = None,
     **_kwargs: Any,
 ) -> Any:
-    return factory.get_system_settings().advanced_tuning.update_parameter(
-        atp_id=validate_path_segment(atp_id, "atp_id"), key=key, value=value, comment=comment
+    """Update an advanced tuning parameter, preserving every setting the caller did not supply.
+
+    The appliance replaces the whole parameter on PUT, so an omitted comment would be
+    cleared. pyivia has no single-parameter GET, so the parameter is found in the listing.
+
+    Raises:
+        ValueError: If the parameter does not exist or the listing is unexpected.
+    """
+    valid_id = validate_path_segment(atp_id, "atp_id")
+    tuning = factory.get_system_settings().advanced_tuning
+    listing = tuning.list_parameters()
+    if not listing.success:
+        return listing
+    if not isinstance(listing.json, list):
+        raise ValueError("Unexpected response when reading advanced tuning parameters.")
+
+    current: dict[str, Any] | None = next(
+        (p for p in listing.json if isinstance(p, dict) and p.get("uuid") == valid_id), None
+    )
+    if current is None:
+        raise ValueError(f"Advanced tuning parameter '{atp_id}' was not found.")
+
+    return tuning.update_parameter(
+        atp_id=valid_id,
+        key=keep_existing_value(key, current.get("key")),
+        value=keep_existing_value(value, current.get("value")),
+        comment=keep_existing_value(comment, current.get("comment")),
     )
 
 
@@ -1329,29 +1354,31 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="key",
-                type="str",
-                required=True,
+                type="str | None",
+                required=False,
                 default=None,
-                description="The new name/key for the parameter",
+                description="The new name/key for the parameter (keeps the current key if omitted)",
             ),
             OperationParam(
                 name="value",
-                type="str",
-                required=True,
+                type="str | None",
+                required=False,
                 default=None,
-                description="The new value for the parameter",
+                description="The new value for the parameter (keeps the current value if omitted)",
             ),
             OperationParam(
                 name="comment",
                 type="str | None",
                 required=False,
                 default=None,
-                description="Updated description (optional)",
+                description="Updated description (keeps the current comment if omitted)",
             ),
         ],
         pyivia_call=_update_advanced_tuning_parameter,
         confirmation_message=(
-            "This will update the advanced tuning parameter. "
+            "This will update the advanced tuning parameter '{atp_id}': key '{key}', "
+            "value '{value}', comment '{comment}'. Settings shown as '(not supplied)' keep their "
+            "current values. "
             "A deploy will be required for the change to take effect. Do you want to proceed?"
         ),
         pending_changes=True,

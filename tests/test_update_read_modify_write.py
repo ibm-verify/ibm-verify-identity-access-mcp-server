@@ -1,4 +1,4 @@
-"""Unit tests for the read-modify-write wrappers: static route, DNS, date/time, authn policy."""
+"""Unit tests for the read-modify-write wrappers (static route, DNS, date/time, authn policy, ...)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ibm_verify_identity_access_mcp_server.tools.registry import aac, system
+from ibm_verify_identity_access_mcp_server.tools.registry import aac, diagnostics, system
 
 ROUTE_UUID = "route-1"
 
@@ -374,3 +374,278 @@ def test_update_authn_policy_unexpected_payload_raises() -> None:
         aac._update_authn_policy(factory, policy_id=POLICY_ID, description="x")
 
     _authn(factory).update_policy.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# FIDO2 metadata service
+# ---------------------------------------------------------------------------
+
+MDS_ID = "1"
+
+
+def _mds(**overrides: Any) -> dict[str, Any]:
+    mds: dict[str, Any] = {
+        "id": MDS_ID,
+        "url": "https://mds.example.com",
+        "retryInterval": 1200,
+        "jwsTruststore": "jws",
+        "truststore": "ts",
+        "username": "user",
+        "password": "********",
+        "keystore": "ks",
+        "certificate": "cert",
+        "protocol": "TLSv1.2",
+        "timeout": 30,
+        "proxy": "http://proxy",
+        "headers": [{"name": "Accept", "value": "application/json"}],
+    }
+    mds.update(overrides)
+    return mds
+
+
+def _mds_factory(payload: Any, success: bool = True) -> MagicMock:
+    factory = MagicMock()
+    factory.get_access_control.return_value.fido2_config.get_metadata_service.return_value = (
+        _response(payload, success)
+    )
+    return factory
+
+
+def _fido2(factory: MagicMock) -> MagicMock:
+    return factory.get_access_control.return_value.fido2_config
+
+
+def test_update_fido2_metadata_service_preserves_unsupplied_values() -> None:
+    factory = _mds_factory(_mds())
+
+    aac._update_fido2_metadata_service(factory, mds_id=MDS_ID, mds_timeout=60)
+
+    _fido2(factory).get_metadata_service.assert_called_once_with(MDS_ID)
+    assert _fido2(factory).update_metadata_service.call_args.kwargs == {
+        "mds_id": MDS_ID,
+        "url": "https://mds.example.com",
+        "retry_interval": 1200,
+        "jws_truststore": "jws",
+        "truststore": "ts",
+        "username": "user",
+        "password": "********",
+        "keystore": "ks",
+        "certificate": "cert",
+        "protocol": "TLSv1.2",
+        "timeout": 60,
+        "proxy": "http://proxy",
+        "headers": [{"name": "Accept", "value": "application/json"}],
+    }
+
+
+def test_update_fido2_metadata_service_explicit_values_override() -> None:
+    factory = _mds_factory(_mds())
+
+    aac._update_fido2_metadata_service(
+        factory, mds_id=MDS_ID, proxy="", mds_password="new", mds_timeout=0
+    )
+
+    kwargs = _fido2(factory).update_metadata_service.call_args.kwargs
+    assert kwargs["proxy"] == ""
+    assert kwargs["password"] == "new"
+    assert kwargs["timeout"] == 0
+
+
+def test_update_fido2_metadata_service_reads_trust_store_spelling_variant() -> None:
+    payload = _mds()
+    payload["trustStore"] = payload.pop("truststore")
+    factory = _mds_factory(payload)
+
+    aac._update_fido2_metadata_service(factory, mds_id=MDS_ID, mds_timeout=60)
+
+    assert _fido2(factory).update_metadata_service.call_args.kwargs["truststore"] == "ts"
+
+
+def test_update_fido2_metadata_service_read_failure_is_returned() -> None:
+    factory = _mds_factory(None, success=False)
+
+    result = aac._update_fido2_metadata_service(factory, mds_id=MDS_ID, mds_timeout=60)
+
+    assert result is _fido2(factory).get_metadata_service.return_value
+    _fido2(factory).update_metadata_service.assert_not_called()
+
+
+def test_update_fido2_metadata_service_unexpected_payload_raises() -> None:
+    factory = _mds_factory([])
+
+    with pytest.raises(ValueError, match="Unexpected response"):
+        aac._update_fido2_metadata_service(factory, mds_id=MDS_ID, mds_timeout=60)
+
+    _fido2(factory).update_metadata_service.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Remote syslog forwarding policy
+# ---------------------------------------------------------------------------
+
+SYSLOG_UUID = "e9526201-6e1a-4200-ac82-bd657c982cb6"
+
+
+def _syslog_policy(**overrides: Any) -> dict[str, Any]:
+    policy: dict[str, Any] = {
+        "id": SYSLOG_UUID,
+        "server": "qradar.example.com",
+        "port": 514,
+        "debug": False,
+        "protocol": "tls",
+        "format": "rfc-3164",
+        "keyfile": "pdsrv",
+        "ca_certificate": "ca",
+        "client_certificate": "client",
+        "permitted_peers": "qradar.example.com",
+        "sources": [
+            {"name": "LMI Messages", "tag": "LMI", "facility": "local0", "severity": "debug"}
+        ],
+    }
+    policy.update(overrides)
+    return policy
+
+
+def _syslog_factory(payload: Any, success: bool = True) -> MagicMock:
+    factory = MagicMock()
+    factory.get_analysis_diagnostics.return_value.remote_syslog.get_policy.return_value = _response(
+        payload, success
+    )
+    return factory
+
+
+def _syslog(factory: MagicMock) -> MagicMock:
+    return factory.get_analysis_diagnostics.return_value.remote_syslog
+
+
+def test_update_remote_syslog_policy_preserves_unsupplied_values_including_sources() -> None:
+    factory = _syslog_factory(_syslog_policy())
+
+    diagnostics._update_remote_syslog_policy(factory, uuid=SYSLOG_UUID, port=6514)
+
+    _syslog(factory).get_policy.assert_called_once_with(SYSLOG_UUID)
+    assert _syslog(factory).update_policy.call_args.kwargs == {
+        "uuid": SYSLOG_UUID,
+        "server": "qradar.example.com",
+        "port": 6514,
+        "debug": False,
+        "protocol": "tls",
+        "format": "rfc-3164",
+        "keyfile": "pdsrv",
+        "ca_certificate": "ca",
+        "client_certificate": "client",
+        "permitted_peers": "qradar.example.com",
+        "sources": _syslog_policy()["sources"],
+    }
+
+
+def test_update_remote_syslog_policy_explicit_values_override() -> None:
+    factory = _syslog_factory(_syslog_policy())
+
+    diagnostics._update_remote_syslog_policy(
+        factory, uuid=SYSLOG_UUID, debug=True, permitted_peers="", sources=[]
+    )
+
+    kwargs = _syslog(factory).update_policy.call_args.kwargs
+    assert kwargs["debug"] is True
+    assert kwargs["permitted_peers"] == ""
+    assert kwargs["sources"] == []
+
+
+def test_update_remote_syslog_policy_read_failure_is_returned() -> None:
+    factory = _syslog_factory(None, success=False)
+
+    result = diagnostics._update_remote_syslog_policy(factory, uuid=SYSLOG_UUID, port=1)
+
+    assert result is _syslog(factory).get_policy.return_value
+    _syslog(factory).update_policy.assert_not_called()
+
+
+def test_update_remote_syslog_policy_unexpected_payload_raises() -> None:
+    factory = _syslog_factory([])
+
+    with pytest.raises(ValueError, match="Unexpected response"):
+        diagnostics._update_remote_syslog_policy(factory, uuid=SYSLOG_UUID, port=1)
+
+    _syslog(factory).update_policy.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Advanced tuning parameter
+# ---------------------------------------------------------------------------
+
+ATP_ID = "b27c95af-4da9-472b-9c4b-b13c5bbfdcf2"
+
+
+def _atp(**overrides: Any) -> dict[str, Any]:
+    parameter: dict[str, Any] = {
+        "uuid": ATP_ID,
+        "key": "lmt.enabled",
+        "value": "true",
+        "comment": "old comment",
+    }
+    parameter.update(overrides)
+    return parameter
+
+
+def _atp_factory(parameters: Any, success: bool = True) -> MagicMock:
+    factory = MagicMock()
+    _settings(factory).advanced_tuning.list_parameters.return_value = _response(parameters, success)
+    return factory
+
+
+def _tuning(factory: MagicMock) -> MagicMock:
+    return _settings(factory).advanced_tuning
+
+
+def test_update_advanced_tuning_parameter_preserves_unsupplied_values() -> None:
+    factory = _atp_factory([_atp(uuid="other", key="x"), _atp()])
+
+    system._update_advanced_tuning_parameter(factory, atp_id=ATP_ID, value="false")
+
+    assert _tuning(factory).update_parameter.call_args.kwargs == {
+        "atp_id": ATP_ID,
+        "key": "lmt.enabled",
+        "value": "false",
+        "comment": "old comment",
+    }
+
+
+def test_update_advanced_tuning_parameter_explicit_values_override() -> None:
+    factory = _atp_factory([_atp()])
+
+    system._update_advanced_tuning_parameter(factory, atp_id=ATP_ID, key="k", value="", comment="")
+
+    assert _tuning(factory).update_parameter.call_args.kwargs == {
+        "atp_id": ATP_ID,
+        "key": "k",
+        "value": "",
+        "comment": "",
+    }
+
+
+def test_update_advanced_tuning_parameter_unknown_id_raises() -> None:
+    factory = _atp_factory([_atp(uuid="other")])
+
+    with pytest.raises(ValueError, match="was not found"):
+        system._update_advanced_tuning_parameter(factory, atp_id=ATP_ID, value="x")
+
+    _tuning(factory).update_parameter.assert_not_called()
+
+
+def test_update_advanced_tuning_parameter_listing_failure_is_returned() -> None:
+    factory = _atp_factory(None, success=False)
+
+    result = system._update_advanced_tuning_parameter(factory, atp_id=ATP_ID, value="x")
+
+    assert result is _tuning(factory).list_parameters.return_value
+    _tuning(factory).update_parameter.assert_not_called()
+
+
+def test_update_advanced_tuning_parameter_unexpected_payload_raises() -> None:
+    factory = _atp_factory({})
+
+    with pytest.raises(ValueError, match="Unexpected response"):
+        system._update_advanced_tuning_parameter(factory, atp_id=ATP_ID, value="x")
+
+    _tuning(factory).update_parameter.assert_not_called()

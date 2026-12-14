@@ -188,20 +188,36 @@ def _update_authn_mechanism(
     uri: str | None = None,
     type_id: str | None = None,
     description: str | None = None,
-    predefined: bool = False,
+    predefined: bool | None = None,
     properties: list | None = None,
     attributes: list | None = None,
     **_kwargs: Any,
 ) -> Any:
-    return factory.get_access_control().authentication.update_mechanism(
-        id=validate_path_segment(mechanism_id, "mechanism_id"),
-        name=name,
-        uri=uri,
-        type_id=type_id,
-        description=description,
-        predefined=predefined,
-        properties=properties,
-        attributes=attributes,
+    """Update an authentication mechanism, preserving every setting the caller did not supply.
+
+    The appliance replaces the whole mechanism on PUT, so omitted fields (including the
+    ``predefined`` flag, properties and attributes) are read from the current mechanism.
+
+    Raises:
+        ValueError: If the identifier is unsafe or the appliance returns an unexpected payload.
+    """
+    valid_id = validate_path_segment(mechanism_id, "mechanism_id")
+    auth = factory.get_access_control().authentication
+    current = auth.get_mechanism(id=valid_id)
+    if not current.success:
+        return current
+    if not isinstance(current.json, dict):
+        raise ValueError(f"Unexpected response when reading authentication mechanism '{valid_id}'.")
+
+    return auth.update_mechanism(
+        id=valid_id,
+        name=keep_existing_value(name, current.json.get("name")),
+        uri=keep_existing_value(uri, current.json.get("uri")),
+        type_id=keep_existing_value(type_id, current.json.get("typeId")),
+        description=keep_existing_value(description, current.json.get("description")),
+        predefined=keep_existing_value(predefined, current.json.get("predefined")),
+        properties=keep_existing_value(properties, current.json.get("properties")),
+        attributes=keep_existing_value(attributes, current.json.get("attributes")),
     )
 
 
@@ -905,19 +921,39 @@ def _update_fido2_metadata_service(
     proxy: str | None = None,
     **_kwargs: Any,
 ) -> Any:
-    return factory.get_access_control().fido2_config.update_metadata_service(
-        mds_id=validate_path_segment(mds_id, "mds_id"),
-        url=url,
-        retry_interval=retry_interval,
-        jws_truststore=jws_truststore,
-        truststore=truststore,
-        username=mds_username,
-        password=mds_password,
-        keystore=keystore,
-        certificate=certificate,
-        protocol=protocol,
-        timeout=mds_timeout,
-        proxy=proxy,
+    """Update a FIDO2 metadata service, preserving every setting the caller did not supply.
+
+    The appliance replaces the whole metadata service on PUT, so omitted settings
+    (including the HTTP headers, which this operation cannot set) are read from the
+    current configuration.
+
+    Raises:
+        ValueError: If the identifier is unsafe or the appliance returns an unexpected payload.
+    """
+    valid_id = validate_path_segment(mds_id, "mds_id")
+    fido2 = factory.get_access_control().fido2_config
+    current = fido2.get_metadata_service(valid_id)
+    if not current.success:
+        return current
+    if not isinstance(current.json, dict):
+        raise ValueError(f"Unexpected response when reading FIDO2 metadata service '{valid_id}'.")
+
+    return fido2.update_metadata_service(
+        mds_id=valid_id,
+        url=keep_existing_value(url, current.json.get("url")),
+        retry_interval=keep_existing_value(retry_interval, current.json.get("retryInterval")),
+        jws_truststore=keep_existing_value(jws_truststore, current.json.get("jwsTruststore")),
+        truststore=keep_existing_value(
+            truststore, current.json.get("truststore", current.json.get("trustStore"))
+        ),
+        username=keep_existing_value(mds_username, current.json.get("username")),
+        password=keep_existing_value(mds_password, current.json.get("password")),
+        keystore=keep_existing_value(keystore, current.json.get("keystore")),
+        certificate=keep_existing_value(certificate, current.json.get("certificate")),
+        protocol=keep_existing_value(protocol, current.json.get("protocol")),
+        timeout=keep_existing_value(mds_timeout, current.json.get("timeout")),
+        proxy=keep_existing_value(proxy, current.json.get("proxy")),
+        headers=current.json.get("headers") or [],
     )
 
 
@@ -1617,12 +1653,12 @@ OPERATIONS: list[Operation] = [
             ),
             OperationParam(
                 name="predefined",
-                type="bool",
+                type="bool | None",
                 required=False,
-                default=False,
+                default=None,
                 description=(
-                    "Whether this is a pre-defined mechanism (default: False). "
-                    "Set to True only when updating a mechanism that ships with the product."
+                    "Whether this is a pre-defined mechanism. "
+                    "Keeps the current value when not supplied."
                 ),
             ),
             OperationParam(
@@ -1644,8 +1680,7 @@ OPERATIONS: list[Operation] = [
         confirmation_message=(
             "This will update authentication mechanism '{mechanism_id}' with: name '{name}', "
             "URI '{uri}', type ID '{type_id}', description '{description}'. "
-            "Settings shown as '(not supplied)' are omitted from the update request, so the "
-            "appliance may clear or reject them rather than keep the current values. "
+            "Settings shown as '(not supplied)' keep their current values. "
             "Supplied properties and attributes replace the existing ones. "
             "WARNING: an incorrect URI, type, property or attribute can break the "
             "authentication policies that use this mechanism and prevent users, or "
@@ -3264,7 +3299,8 @@ OPERATIONS: list[Operation] = [
         pyivia_call=_update_fido2_metadata_service,
         pending_changes=True,
         confirmation_message=(
-            "This will update FIDO2 Metadata Service '{mds_id}'. Requires IVIA 10.0.5.0+."
+            "This will update FIDO2 Metadata Service '{mds_id}'. Settings that are not supplied "
+            "keep their current values. Requires IVIA 10.0.5.0+."
         ),
     ),
     Operation(
