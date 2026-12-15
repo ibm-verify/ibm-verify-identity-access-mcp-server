@@ -60,6 +60,9 @@ def _update_advanced_config_property(
 ) -> Any:
     """Update an AAC advanced configuration property, preserving unsupplied values.
 
+    The property may be identified by its numeric ID or its key. The appliance only accepts
+    the numeric ID in the PUT URL, so the matched property's ID is always used there.
+
     The appliance requires "sensitive" on every PUT. If omitted, the existing sensitive
     flag is preserved via read-modify-write to avoid silently un-flagging sensitive properties.
 
@@ -85,11 +88,18 @@ def _update_advanced_config_property(
     if current is None:
         raise ValueError(f"Advanced configuration property '{property_id}' was not found.")
 
+    current_id = current.get("id")
+    if current_id is None:
+        raise ValueError(
+            f"Advanced configuration property '{property_id}' has no ID in the appliance listing."
+        )
+    url_id = validate_path_segment(str(current_id), "property_id")
+
     new_value = keep_existing_value(value, current.get("value"))
     new_sensitive = keep_existing_value(sensitive, current.get("sensitive"))
 
     return adv_cfg.update_property(
-        valid_id,
+        url_id,
         value=new_value,
         sensitive=bool(new_sensitive),
     )
@@ -1339,8 +1349,8 @@ OPERATIONS: list[Operation] = [
     Operation(
         name="update_advanced_config_property",
         description=(
-            "Update an AAC advanced configuration property by its ID. "
-            "A deploy is required for the change to take effect."
+            "Update an AAC advanced configuration property, identified by its numeric ID "
+            "or its key. A deploy is required for the change to take effect."
         ),
         category="AAC / Configuration",
         tags=["aac", "advanced", "configuration", "property", "update"],
@@ -1352,7 +1362,10 @@ OPERATIONS: list[Operation] = [
                 type="str",
                 required=True,
                 default=None,
-                description='The ID of the advanced configuration property (e.g. "otp.totp.max.window")',
+                description=(
+                    'The numeric ID (e.g. "10601") or the key (e.g. "otp.usc.legacyBehavior") '
+                    "of the advanced configuration property; a key is resolved to its ID"
+                ),
             ),
             OperationParam(
                 name="value",

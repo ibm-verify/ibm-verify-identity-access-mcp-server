@@ -33,7 +33,7 @@ def _property_factory(properties: list[dict[str, Any]], success: bool = True) ->
 
 def _default_property(**overrides: Any) -> dict[str, Any]:
     prop: dict[str, Any] = {
-        "id": 10405,
+        "id": "10405",
         "key": PROPERTY_KEY,
         "value": "20",
         "sensitive": True,
@@ -96,12 +96,43 @@ def test_update_advanced_config_property_preserves_value_when_omitted() -> None:
 
 
 def test_update_advanced_config_property_matches_by_key() -> None:
-    """Looking up by property key rather than numeric ID resolves correctly."""
+    """A property key is resolved to its numeric ID, which is what the PUT URL must contain."""
     factory = _property_factory([_default_property(sensitive=True)])
 
     aac._update_advanced_config_property(factory, property_id=PROPERTY_KEY, value="30")
 
-    _update_property(factory).assert_called_once_with(PROPERTY_KEY, value="30", sensitive=True)
+    _update_property(factory).assert_called_once_with(PROPERTY_ID, value="30", sensitive=True)
+
+
+def test_update_advanced_config_property_integer_listing_id_sent_as_string() -> None:
+    """A numeric listing ID is converted to a string for the URL."""
+    factory = _property_factory([_default_property(id=10405)])
+
+    aac._update_advanced_config_property(factory, property_id=PROPERTY_KEY, value="30")
+
+    _update_property(factory).assert_called_once_with(PROPERTY_ID, value="30", sensitive=True)
+
+
+def test_update_advanced_config_property_missing_listing_id_raises() -> None:
+    """A matched property without an ID in the listing cannot be addressed in the URL."""
+    prop = _default_property()
+    del prop["id"]
+    factory = _property_factory([prop])
+
+    with pytest.raises(ValueError, match="has no ID"):
+        aac._update_advanced_config_property(factory, property_id=PROPERTY_KEY, value="30")
+
+    _update_property(factory).assert_not_called()
+
+
+def test_update_advanced_config_property_unsafe_listing_id_raises() -> None:
+    """An ID from the listing that is unsafe in a URL path is rejected before the PUT."""
+    factory = _property_factory([_default_property(id="../x")])
+
+    with pytest.raises(ValueError):
+        aac._update_advanced_config_property(factory, property_id=PROPERTY_KEY, value="30")
+
+    _update_property(factory).assert_not_called()
 
 
 def test_update_advanced_config_property_unknown_id_raises() -> None:
