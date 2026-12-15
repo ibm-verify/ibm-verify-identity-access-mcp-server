@@ -278,7 +278,7 @@ ibm-verify-identity-access-mcp-server/
 ### Dependencies
 
 - **fastmcp** >= 3.4.11: Framework for building MCP servers in Python
-- **pyivia** >= 0.2.56: Python library for IVIA appliance management
+- **pyivia** >= 0.2.59: Python library for IVIA appliance management
 - **pytest**, **pytest-asyncio**, **ruff**, **mypy** (development): see `pyproject.toml`. Install with `pip install -e ".[dev]"` and run the tests with `pytest`.
 
 ### Adding New Operations
