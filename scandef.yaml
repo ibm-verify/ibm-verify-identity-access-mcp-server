@@ -1,0 +1,20 @@
+defaults:
+  jiraProjectKey: ISVA
+  jiraIssueTypeName: Task
+  jiraAutoCloseTransitionName: "Done"
+  jiraFields:
+    labels:
+    - "tekton"
+    - "security-scanning"
+    - "IVIA-MCP"
+    components:
+      - name: "IVIA MCP"
+
+squads:
+- name: development
+  sourceRepositories:
+  - name: IVIA MCP
+    sourceRepos: 
+    - name: github.com/ibm-verify/ibm-verify-identity-access-mcp-server
+      properties:
+      - repository_token_name: github-com-token
