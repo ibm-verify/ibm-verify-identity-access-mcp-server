@@ -1,7 +1,6 @@
 ibm_verify_identity_access_mcp_server/tools/__pycache__
 ibm_verify_identity_access_mcp_server/tools/registry/__pycache__
 ibm_verify_identity_access_mcp_server/__pycache__
-uv.lock
 
 # Python bytecode
 __pycache__/

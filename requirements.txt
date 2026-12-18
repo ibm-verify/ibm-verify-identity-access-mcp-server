@@ -1,0 +1,3 @@
+# Runtime dependencies. Keep in sync with [project].dependencies in pyproject.toml.
+fastmcp>=3.4.11
+pyivia>=0.2.59
