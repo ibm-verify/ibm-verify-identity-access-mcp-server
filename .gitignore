@@ -1,0 +1,14 @@
+ibm_verify_identity_access_mcp_server/tools/__pycache__
+ibm_verify_identity_access_mcp_server/tools/registry/__pycache__
+ibm_verify_identity_access_mcp_server/__pycache__
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Runtime files
+certs/
+
+# Development files
+AGENTS.md
