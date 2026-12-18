@@ -20,6 +20,7 @@ tasks:
           dnf install -y python3.12
           unlink /usr/bin/python3
           ln -s /usr/bin/python3.12 /usr/bin/python3
+          ln -sf /usr/bin/python3.12 /usr/bin/python
           python3 -m ensurepip
           python3 -m pip install --upgrade pip
           python3 -m pip install requests
