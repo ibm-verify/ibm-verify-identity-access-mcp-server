@@ -24,6 +24,12 @@ tasks:
           python3 -m pip install --upgrade pip
           python3 -m pip install requests
 
+          #
+          # Run the compliance check script
+          #
+          CUSTOM_SCRIPTS_PATH=$(get_env custom-scripts-path "/workspace/app/pipeline-scripts")
+          source "${CUSTOM_SCRIPTS_PATH}/commons/compliance-checks/run.sh"
+
       - name: image-scan
         when: false
       - name: dynamic-scan
