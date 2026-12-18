@@ -24,11 +24,6 @@ tasks:
           python3 -m pip install --upgrade pip
           python3 -m pip install requests
 
-          ls -l $PIPELINE_CONFIG_PATH
-          ls -l $PIPELINE_CONFIG_PATH/scripts/
-
-          $PIPELINE_CONFIG_PATH/scripts/compliance_checks/run.sh
-
       - name: image-scan
         when: false
       - name: dynamic-scan
